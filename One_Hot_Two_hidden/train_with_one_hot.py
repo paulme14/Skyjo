@@ -163,13 +163,15 @@ def evaluate_fitness(population: list[SkyjoBrain_TwoHidden], scores, illegal_cho
                 fitness += FINISHER_BONUS  # Bonus für den Sieger
             fitness_scores[i] = fitness
     return fitness_scores
+
     
-def evaluate_population(population: list[SkyjoBrain_TwoHidden], parents: list[SkyjoBrain_TwoHidden], epsilon=0.1):
+def evaluate_population(population: list[SkyjoBrain_TwoHidden], parents: list[SkyjoBrain_TwoHidden], random_benchmark: list[SkyjoBrain_TwoHidden], epsilon=0.1):
     
     total_fitness = np.zeros(POPULATION_SIZE)
     games_played = np.zeros(POPULATION_SIZE)
     env = SkyjoGame()
     games_not_finfished = 0
+
 
     if parents is not None:
         for _ in range(GAMES_PER_MODEL_PER_GEN_AGAINST_PARENTS):
@@ -231,6 +233,8 @@ def run_evolution(initial_population= None, gen_start = 0):
     # Wenn eine initiale Population übergeben wird, verwenden wir diese.
     # Ansonsten erstellen wir eine neue zufällige Population
     parents = None
+    random_benchmark = [SkyjoBrain_TwoHidden(input_size=INPUT_SIZE, hidden_size_1=HIDDEN_SIZE_1, hidden_size_2=HIDDEN_SIZE_2, output_size=26) for _ in range(POPULATION_SIZE)]
+
     if initial_population is not  None:
         population = initial_population
     else:
@@ -244,7 +248,8 @@ def run_evolution(initial_population= None, gen_start = 0):
     tracking_dict = {
         "games_not_finished_per_gen": [],
         "best_fitness_per_gen": [],
-        "average_fitness_per_gen": []}
+        "average_fitness_per_gen": [],
+        "average_fitness_against_benchmark_per_gen": []}
     path = r"Brains" 
 
     global_path = os.path.join(path, "best_global_brain.npz")
@@ -264,17 +269,31 @@ def run_evolution(initial_population= None, gen_start = 0):
         # current epsilon
         epsilon = max(EPSILON_MIN, EPSILON_START * (EPSILON_DECAY ** gen))
         
-        fitness_scores, games_not_finished = evaluate_population(population, parents, epsilon)
-        print(f"Generation {gen}: {games_not_finished} games not finished, best fitness: {np.max(fitness_scores)}, average fitness: {np.mean(fitness_scores)}")
+        fitness_scores, games_not_finished = evaluate_population(population, parents, random_benchmark, epsilon)
+        print(f"Gen {gen}: {games_not_finished} games dnf, best fit: {np.max(fitness_scores)}, avg fit: {np.mean(fitness_scores)}")
         tracking_dict["games_not_finished_per_gen"].append(games_not_finished)
         tracking_dict["best_fitness_per_gen"].append(np.max(fitness_scores))
         tracking_dict["average_fitness_per_gen"].append(np.mean(fitness_scores))
-    # Ranking der Population basierend auf der Fitness 
+        # Ranking der Population basierend auf der Fitness 
         ranked_indices = np.argsort(fitness_scores)[::-1]
         # Sortieren der Population entsprechend der Fitness
         population = [population[i] for i in ranked_indices]
         # Sortieren der Fitness Scores entsprechend der Rangfolge
         fitness_scores = fitness_scores[ranked_indices]
+
+        # Die Brains die zur Forpflanzung genutzt werden (TOP_K_SURVIVORS) spielen je 5 Spiele gegen 2 zufällige Benchmark Gegner
+        benchmark_fitness_scores = np.zeros(int(TOP_K_SURVIVORS * POPULATION_SIZE))
+        for _ in range(5):
+            for i in range(int(TOP_K_SURVIVORS * POPULATION_SIZE)):
+                opponents = np.random.choice(len(random_benchmark), size=2, replace=False)
+                players = [population[i]] + [random_benchmark[j] for j in opponents]
+                raw_scores, illegal_choices, finisher_id, cards_opened = play_game(players, SkyjoGame(), epsilon)
+                fitness_scores = evaluate_fitness(players, raw_scores, illegal_choices, finisher_id, cards_opened)
+                benchmark_fitness_scores[i] += fitness_scores[0]  # Fitness des eigenen Brain hinzufügen
+        print(f"Benchmark games: Gen {gen}: best fit: {np.max(benchmark_fitness_scores)}, avg fit: {np.mean(benchmark_fitness_scores[:int(TOP_K_SURVIVORS * POPULATION_SIZE)])}")
+        tracking_dict["average_fitness_against_benchmark_per_gen"].append(np.mean(benchmark_fitness_scores[:int(TOP_K_SURVIVORS * POPULATION_SIZE)]))
+
+
         # neue Population erstellen
         num_parents = int(TOP_K_SURVIVORS * POPULATION_SIZE)
         parents = [model.copy() for model in population[:num_parents]]  # Kopieren der Top-K-Modelle als Eltern für die nächste Generation
