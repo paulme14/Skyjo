@@ -1,6 +1,7 @@
 """Spiele durchspielen und bewerten.
 
-Fitness = 100 - mittlere Spielpunkte. Keine Boni, nach oben nicht begrenzt.
+Fitness = 100 - Mittel aus Spielpunkten und Strafpunkten, nach oben nicht begrenzt.
+Strafpunkte gibt es einmal pro Runde, wenn am Ende noch etwas verdeckt ist.
 """
 import numpy as np
 
@@ -9,6 +10,7 @@ from engine import Rounds, SoloGames, make_rounds
 from net import FastNet, best_legal
 
 GOAL_SCORE = 20
+HIDDEN_PENALTY = 20     # Strafpunkte pro Runde, egal wie viele Karten verdeckt sind
 # Feste Testrunden, nur zum Messen. Nie für Training oder Auswahl benutzen!
 TEST_ROUNDS = make_rounds(1000, np.random.default_rng(20_261_229))
 
@@ -75,8 +77,8 @@ def evaluate(genomes, rounds):
 
 
 def fitness(result):
-    """100 - mittlere Punkte über die letzte Achse (die Runden)."""
-    return 100 - result["score"].mean(axis=-1)
+    """100 - mittlere Punkte samt Strafpunkten über die letzte Achse (die Runden)."""
+    return 100 - (result["score"] + HIDDEN_PENALTY * ~result["revealed"]).mean(axis=-1)
 
 
 def goal_rate(result):

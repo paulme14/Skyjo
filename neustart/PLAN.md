@@ -44,9 +44,9 @@ Ein Zug besteht aus bis zu zwei Entscheidungen mit demselben Netz:
 
 ## Fitness
 
-- **Fitness = 100 − durchschnittliche Spielpunkte** über 100 Runden.
+- **Fitness = 100 − durchschnittliche Spielpunkte** über 100 Runden, dazu **20 Strafpunkte** für jede Runde, in der am Ende noch etwas verdeckt ist (von Paul am 29.12. gewählt).
 - Nach oben nicht begrenzt: Bei negativem Durchschnitt sind Werte über 100 richtig.
-- Keine Boni für Paare, Dreier oder das Beenden. Das soll der Bot selbst lernen.
+- Sonst keine Boni, auch nicht für Paare oder Dreier. Das soll der Bot selbst lernen.
 
 ## Evolution (Startwerte, Vorschlag)
 
@@ -77,30 +77,24 @@ Netzscores als 100 × 100 × 13, Maske, argmax         =  ein Zug pro Spiel (100
 Encoding, Engine, Netz, Fitness, Vergleichsbots und Evolution sind gebaut und getestet (`SCHNITTSTELLEN.md`).
 
 **Ziel von Paul:** In höchstens 25 Zügen alle Karten aufgedeckt und unter 20 Punkte.
-Gemessen auf 1.000 festen Testrunden, Netze nach 400 Generationen, Mittel über 3 Startwerte:
 
 | Bot | Punkte | alles aufgedeckt | Ziel erreicht |
 |---|---|---|---|
-| Zufallsbot | 83,3 | 29 % | 0 % |
+| **`bots_trainiert/bester_bot.npz`** (Startwert 2, 800 Generationen) | **7,9** | **95 %** | **91 %** |
 | Regelbot | 15,3 | 100 % | 70,5 % |
-| Netz, Fitness wie geplant | 7,2 | 65 % | 64 % |
+| Zufallsbot | 83,3 | 29 % | 0 % |
 
-Der Bot hält oft eine Karte verdeckt, um weiter tauschen zu können, und verpasst dann den letzten Zug.
-Er sieht die Zugnummer nicht, und die Fitness belohnt das Aufdecken nicht.
+Gemessen auf 1.000 festen Testrunden. Auf 20.000 frischen Runden: 8,1 Punkte, Ziel in 90 %.
+Mit drei Startwerten und 400 Generationen lag das Ziel bei 85 bis 89 %. 800 Generationen sind nur mit Startwert 2 gelaufen.
 
-Nur gemessen, nicht beschlossen:
+**Warum Strafpunkte:** Ohne sie hielt der Bot oft eine Karte verdeckt, um weiter tauschen zu können, und erreichte
+das Ziel nur in 64 % der Runden (7,2 Punkte). Eine Fristregel im Spiel (93 %) hat Paul nicht gewählt.
 
-| Variante | Punkte | Ziel erreicht |
-|---|---|---|
-| Fristregel: aufdecken, sobald so viele Karten verdeckt sind wie Züge übrig | 7,4 | 93 % |
-| 20 Strafpunkte in der Fitness, wenn etwas verdeckt bleibt | 8,4 | 87 % |
-
-Bester Bot mit der geplanten Fitness: `bots_trainiert/offiziell.npz`.
+Ausprobieren: `python neustart/zeige_spiel.py --runde 5` spielt eine Testrunde Zug für Zug.
 
 ## Nächste Schritte
 
-1. Paul entscheidet zwischen Fristregel, Strafpunkten oder unverändertem Bot.
-2. Danach die gewählte Variante fest übernehmen.
+Noch offen, mit Paul zu besprechen. Vorschlag: Zugnummer als Eingabe, damit der Bot weiß, wann es knapp wird.
 
 ## Später
 

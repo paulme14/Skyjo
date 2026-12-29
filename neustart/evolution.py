@@ -8,6 +8,9 @@ bleiben unverändert, die besten 20 sind Eltern der 95 Kinder (Kopie + Mutation)
 Gespeichert werden der beste Bot (`bot.npz`, Schlüssel `genome`) und der Verlauf
 (`bot.csv`). Welcher Bot der beste ist, entscheiden eigene Validierungsrunden:
 Dort tritt regelmäßig die Elite an. TEST_ROUNDS dienen nur der Anzeige.
+
+Fitness und Validierung enthalten die Strafpunkte für verdeckte Karten,
+`test_points` ist die reine Punktzahl.
 """
 import argparse
 import csv

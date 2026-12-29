@@ -30,7 +30,9 @@ G = Zahl der Spiele, B = Bots, R = Runden. Nur NumPy und die Standardbibliothek.
 ## fitness.py
 - `play_games(choose, rounds, record=False)`: spielt alle Spiele; `choose(X, legal) -> Index je Spiel`.
 - `evaluate(genomes, rounds) -> dict` mit `score`, `revealed`, `turns`, je (B, R). Alle Bots spielen dieselben Runden.
-- `fitness = 100 - score.mean(axis=1)`, ohne Boni und ungekappt.
+- `fitness(result) = 100 - mean(score + HIDDEN_PENALTY * (nicht revealed))` über die Runden, ungekappt.
+  `HIDDEN_PENALTY = 20`: einmal pro Runde, wenn am Ende noch etwas verdeckt ist, egal wie viele Karten. Sonst keine Boni.
+  `score` und `goal_rate` enthalten die Strafe nicht.
 - `goal_rate`: Anteil der Runden mit `revealed` und `score < 20`.
 - `TEST_ROUNDS`: 1.000 feste Runden aus eigenem Seed, nie im Training.
 
@@ -39,3 +41,6 @@ G = Zahl der Spiele, B = Bots, R = Runden. Nur NumPy und die Standardbibliothek.
 
 ## evolution.py
 - `python neustart/evolution.py --generations N --seed S --out DATEI`, Startwerte aus `PLAN.md`, Verlauf als CSV, bester Bot als `.npz`.
+
+## zeige_spiel.py
+- `python neustart/zeige_spiel.py --bot DATEI --runde N`: druckt eine Runde aus `TEST_ROUNDS` (0-999) Zug für Zug.

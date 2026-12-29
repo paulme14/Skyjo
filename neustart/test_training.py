@@ -203,21 +203,53 @@ def test_evaluate_independent_of_neighbours():
     assert all((a == b).all() for a, b in zip(keep, (genomes, *rounds)))
 
 
+def hand_fitness(result):
+    """100 - Mittel aus Punkten, dazu 20 Strafpunkte je Runde mit verdeckten Karten."""
+    return np.array([100 - sum(int(s) + (0 if r else 20) for s, r in zip(*rows)) / len(rows[0])
+                     for rows in zip(result["score"], result["revealed"])])
+
+
 def test_fitness_by_hand():
-    score = np.array([[19, 20, -5, 10], [30, 50, 0, 100], [-6, -6, -8, -4]])
-    revealed = np.array([[True, True, True, False], [True, True, False, True], [True] * 4])
-    result = {"score": score, "revealed": revealed, "turns": np.full((3, 4), 25)}
-    # 100 - 44/4, 100 - 180/4, 100 + 24/4 (über 100 ist erlaubt)
-    assert np.allclose(fit.fitness(result), [89, 55, 106])
+    score = np.array([[19, 20, -5, 10], [30, 50, 0, 100], [-6, -6, -8, -4], [-6, -6, -8, -4]])
+    revealed = np.array([[True, True, True, False], [True, True, False, True],
+                         [True] * 4, [False] * 4])
+    result = {"score": score, "revealed": revealed, "turns": np.full((4, 4), 25)}
+    # 100 - (44 + 20)/4, 100 - (180 + 20)/4, 100 + 24/4 (über 100 ist erlaubt), 106 - 20
+    assert np.allclose(fit.fitness(result), [84, 50, 106, 86])
     # Bot 0: 19 und -5 zählen; 20 ist nicht unter 20, die 10 ist nicht aufgedeckt
-    assert np.allclose(fit.goal_rate(result), [0.5, 0, 1])
+    assert np.allclose(fit.goal_rate(result), [0.5, 0, 1, 0])
 
 
-def test_fitness_has_no_bonus():
+def test_penalty_in_played_rounds():
+    """Echte Runden mit 0, 1, 5 oder 10 verdeckten Karten am Ende: Strafe einmal oder gar nicht."""
+    high = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] + [12] * 138      # Summe 66
+    low = [-2, -1, 0, -2, -1, -2, -1, 0, 0, 0, -2, -1] + [1] * 138  # Summe -12, keine Dreier
+    # Slot 0 wird durch die Ablage ersetzt: 66 - 0 + 12 = 78 und -12 + 2 + 1 = -9
+    for deck, points in ((high, 78), (low, -9)):
+        for hidden, penalty in ((0, 0), (1, 20), (5, 20), (10, 20)):
+            rounds = Rounds(np.array([deck], np.int8), np.array([[0, 5]]))
+            to_open = [s for s in range(12) if s not in (0, 5)][hidden:]
+            turn = []
+
+            def choose(X, legal):
+                if legal.shape[1] == 24:
+                    return np.array([12 + to_open.pop()])       # abwerfen und aufdecken
+                turn.append(1)      # erster Zug: Ablage auf Slot 0, danach aufdecken
+                return np.array([12 if len(turn) > 1 and to_open else 0])
+            result = fit.play_games(choose, rounds)
+            label = (points, hidden)
+            assert result["score"].tolist() == [points], label          # ohne Strafe
+            assert result["revealed"].tolist() == [hidden == 0], label
+            assert result["turns"].tolist() == [11 if hidden == 0 else 25], label
+            assert fit.fitness(result) == 100 - points - penalty, label
+            assert fit.goal_rate(result) == (points == -9 and hidden == 0), label
+
+
+def test_fitness_has_no_other_bonus():
     rounds = make_rounds(40, np.random.default_rng(7))
     result = fit.evaluate(bots(6, 7), rounds)
-    by_hand = [100 - sum(int(s) for s in row) / 40 for row in result["score"]]
-    assert np.allclose(fit.fitness(result), by_hand)
+    assert 0 < result["revealed"].mean() < 1
+    assert np.allclose(fit.fitness(result), hand_fitness(result))
     goal = [sum(bool(r) and s < 20 for s, r in zip(*rows)) / 40
             for rows in zip(result["score"], result["revealed"])]
     assert np.allclose(fit.goal_rate(result), goal)
@@ -258,7 +290,7 @@ def watched_train(folder, name, seed, generations=3, workers=1):
 
     def watch(pool, genomes, rounds):
         result = original(pool, genomes, rounds)
-        populations.append((genomes.copy(), fit.fitness(result)))
+        populations.append((genomes.copy(), hand_fitness(result)))
         seen.append(rounds)
         return result
     evolution.evaluate_parallel = watch
@@ -321,6 +353,44 @@ def test_best_by_validation_is_saved():
     assert saved["generation"] == 1 and saved["validation_fitness"] == 80
 
 
+def test_selection_uses_penalty():
+    """Elite, Eltern und bester Bot richten sich nach Punkten samt Strafe, nicht nach Punkten."""
+    # Training: Bot i hat raw[i] Punkte, bei gerader Punktzahl bleibt etwas verdeckt (+20)
+    raw = np.random.default_rng(12).permutation(100)
+    order = sorted(range(100), key=lambda i: raw[i] + (20 if raw[i] % 2 == 0 else 0))
+    assert [int(raw[i]) for i in order[:5]] == [1, 3, 5, 7, 9]      # ohne Strafe wäre es 0 bis 4
+    # Validierung: erst schlägt 20 aufgedeckt die 10 verdeckt, dann reicht 5 verdeckt nicht
+    validation = [([10, 20, 60, 60, 60], [False, True, True, True, True]),
+                  ([5, 50, 60, 60, 60], [False, True, True, True, True])]
+    populations, elites = [], []
+
+    def fake(genomes, rounds):
+        if rounds is evolution.VALIDATION_ROUNDS:
+            elites.append(genomes.copy())
+            score, revealed = map(np.array, validation[len(elites) - 1])
+        elif rounds is fit.TEST_ROUNDS:
+            score, revealed = np.zeros(len(genomes)), np.ones(len(genomes), bool)
+        else:
+            populations.append(genomes.copy())
+            score, revealed = raw, raw % 2 == 1
+        return {"score": score[:, None], "revealed": revealed[:, None]}
+    original = evolution.evaluate, evolution.CHECK_EVERY
+    evolution.evaluate, evolution.CHECK_EVERY = fake, 1
+    try:
+        with (tempfile.TemporaryDirectory() as folder,
+              contextlib.redirect_stdout(io.StringIO())):
+            best = evolution.train(2, 1, Path(folder) / "x")
+            with np.load(Path(folder) / "x.npz") as file:
+                saved, points = file["genome"], float(file["validation_fitness"])
+    finally:
+        evolution.evaluate, evolution.CHECK_EVERY = original
+    first, second = populations
+    assert (elites[0] == first[order[:5]]).all() and (second[:5] == first[order[:5]]).all()
+    parents = {int(((child - first) ** 2).sum(1).argmin()) for child in second[5:]}
+    assert parents <= set(order[:20]) and len(parents) >= 15, sorted(raw[list(parents)])
+    assert (best == elites[0][1]).all() and (saved == best).all() and points == 80
+
+
 def test_rounds_do_not_overlap():
     """Auch dann nicht, wenn jemand mit dem Seed der Test- oder Validierungsrunden trainiert."""
     def keys(rounds):
@@ -334,7 +404,8 @@ def test_rounds_do_not_overlap():
 
         def watch(pool, genomes, rounds):       # nur Runden sammeln, nicht spielen
             training.update(keys(rounds))
-            return {"score": np.arange(len(genomes))[:, None]}
+            return {"score": np.arange(len(genomes))[:, None],
+                    "revealed": np.ones((len(genomes), 1), bool)}
         evolution.evaluate_parallel = watch
         try:
             with (tempfile.TemporaryDirectory() as folder,
