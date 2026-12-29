@@ -1,0 +1,170 @@
+Phase-1-Population geladen: 50 Brains
+============================================================
+TRAINING-UEBERGANG: lineares Annealing Training-Phase 1 -> Training-Phase 2 (30 Generationen)
+============================================================
+Gen 0: 10 games forced, best fit: 534.0909090909091, avg fit: 516.5522904806323
+Benchmark games: Gen 0: best fit: 190.5, avg fit: 87.0, completion: 13/75 games
+Gen 1: 0 games forced, best fit: 525.485153256705, avg fit: 524.240378760141
+Benchmark games: Gen 1: best fit: 194.5, avg fit: 45.8, completion: 7/75 games
+Gen 2: 3 games forced, best fit: 517.917711598746, avg fit: 515.3853676858286
+Benchmark games: Gen 2: best fit: 233.5, avg fit: 56.3, completion: 9/75 games
+Gen 3: 9 games forced, best fit: 508.97061128526656, avg fit: 504.4406058441917
+Benchmark games: Gen 3: best fit: 215.5, avg fit: 69.3, completion: 10/75 games
+Gen 4: 5 games forced, best fit: 501.5091709464417, avg fit: 497.22625494825525
+Benchmark games: Gen 4: best fit: 189.0, avg fit: 85.7, completion: 12/75 games
+Gen 5: 1 games forced, best fit: 492.86997126436796, avg fit: 489.9481199112787
+Benchmark games: Gen 5: best fit: 194.0, avg fit: 57.8, completion: 10/75 games
+Gen 6: 1 games forced, best fit: 484.2616191904047, avg fit: 481.4108068879881
+Benchmark games: Gen 6: best fit: 268.5, avg fit: 115.9, completion: 19/75 games
+Gen 7: 5 games forced, best fit: 476.9531388152078, avg fit: 472.1424495445353
+Benchmark games: Gen 7: best fit: 185.5, avg fit: 48.0, completion: 6/75 games
+Gen 8: 29 games forced, best fit: 470.47976011993995, avg fit: 459.42709878102875
+Benchmark games: Gen 8: best fit: 238.5, avg fit: 60.0, completion: 12/75 games
+Gen 9: 11 games forced, best fit: 460.6639690358905, avg fit: 453.510617031423
+Benchmark games: Gen 9: best fit: 179.5, avg fit: 17.1, completion: 4/75 games
+Gen 10: 3 games forced, best fit: 452.37931034482773, avg fit: 446.951046906806
+Benchmark games: Gen 10: best fit: 192.5, avg fit: 75.9, completion: 16/75 games
+Gen 11: 8 games forced, best fit: 443.97413793103453, avg fit: 437.55665265864764
+Benchmark games: Gen 11: best fit: 143.5, avg fit: 52.7, completion: 13/75 games
+Gen 12: 10 games forced, best fit: 443.6836581709146, avg fit: 433.3780424939595
+Benchmark games: Gen 12: best fit: 172.8, avg fit: 56.5, completion: 11/75 games
+Gen 13: 1 games forced, best fit: 434.7636669470143, avg fit: 427.3794391201284
+Benchmark games: Gen 13: best fit: 183.0, avg fit: 44.7, completion: 6/75 games
+Gen 14: 5 games forced, best fit: 421.5344827586205, avg fit: 413.04761793595253
+Benchmark games: Gen 14: best fit: 145.0, avg fit: 35.7, completion: 7/75 games
+Gen 15: 10 games forced, best fit: 411.37423935091283, avg fit: 403.113715666042
+Benchmark games: Gen 15: best fit: 200.0, avg fit: 101.7, completion: 13/75 games
+Gen 16: 1 games forced, best fit: 403.2394274560834, avg fit: 396.96506377894525
+Benchmark games: Gen 16: best fit: 175.5, avg fit: 37.5, completion: 12/75 games
+Gen 17: 1 games forced, best fit: 396.8928035982008, avg fit: 388.472150365411
+Benchmark games: Gen 17: best fit: 129.0, avg fit: 44.3, completion: 11/75 games
+Gen 18: 6 games forced, best fit: 391.01196340605213, avg fit: 378.7205051901094
+Benchmark games: Gen 18: best fit: 189.5, avg fit: 59.2, completion: 11/75 games
+Gen 19: 6 games forced, best fit: 379.67206192821953, avg fit: 370.60306704244795
+Benchmark games: Gen 19: best fit: 107.5, avg fit: 34.9, completion: 11/75 games
+Gen 20: 14 games forced, best fit: 379.896551724138, avg fit: 368.15667809563206
+Benchmark games: Gen 20: best fit: 124.2, avg fit: 21.8, completion: 6/75 games
+Gen 21: 13 games forced, best fit: 362.7194357366771, avg fit: 351.54047620885626
+Benchmark games: Gen 21: best fit: 139.0, avg fit: 50.8, completion: 11/75 games
+Gen 22: 11 games forced, best fit: 354.1320616287601, avg fit: 344.1304954896315
+Benchmark games: Gen 22: best fit: 130.0, avg fit: 32.7, completion: 7/75 games
+Gen 23: 2 games forced, best fit: 362.17091454272855, avg fit: 345.6335287490985
+Benchmark games: Gen 23: best fit: 108.8, avg fit: 25.1, completion: 9/75 games
+Gen 24: 8 games forced, best fit: 348.30361648444085, avg fit: 337.51153694416536
+Benchmark games: Gen 24: best fit: 134.5, avg fit: 39.8, completion: 12/75 games
+Gen 25: 9 games forced, best fit: 342.540948275862, avg fit: 328.1471590046314
+Benchmark games: Gen 25: best fit: 180.0, avg fit: 23.9, completion: 7/75 games
+Gen 26: 10 games forced, best fit: 320.04332449160034, avg fit: 309.7498519083544
+Benchmark games: Gen 26: best fit: 104.0, avg fit: 12.2, completion: 7/75 games
+Gen 27: 0 games forced, best fit: 316.89858012170373, avg fit: 303.5106769404188
+Benchmark games: Gen 27: best fit: 145.5, avg fit: 21.6, completion: 6/75 games
+Gen 28: 2 games forced, best fit: 305.93035835023665, avg fit: 295.1365533879772
+Benchmark games: Gen 28: best fit: 162.5, avg fit: 29.0, completion: 5/75 games
+Gen 29: 15 games forced, best fit: 299.1489361702128, avg fit: 283.7327749884157
+Benchmark games: Gen 29: best fit: 189.5, avg fit: 26.6, completion: 3/75 games
+Trainings-Übergangsphase abgeschlossen. Population gespeichert in Brains\training_transition_population/
+============================================================
+TRAINING-PHASE 2: Score-Optimierung
+  Phase-1-Refresh: alle 30 Gens für 3 Gens
+============================================================
+Gen 0: 1 games forced, best fit: 535.0, avg fit: 530.812624106414
+Benchmark games: Gen 0: best fit: 311.0, avg fit: 78.5, completion: 10/75 games
+New best global brain found in generation 0 with fitness 535.0
+Gen 1: 21 games forced, best fit: 533.8888888888889, avg fit: 525.4667423934897
+Benchmark games: Gen 1: best fit: 264.0, avg fit: 76.6, completion: 16/75 games
+Gen 2: 4 games forced, best fit: 534.1836734693877, avg fit: 531.3258850379103
+Benchmark games: Gen 2: best fit: 182.0, avg fit: 79.1, completion: 19/75 games
+Gen 3: 2 games forced, best fit: 298.0326086956522, avg fit: 287.0448611180073
+Benchmark games: Gen 3: best fit: 212.5, avg fit: 64.8, completion: 9/75 games
+Gen 4: 2 games forced, best fit: 298.9125, avg fit: 287.56825810904496
+Benchmark games: Gen 4: best fit: 188.5, avg fit: 62.3, completion: 9/75 games
+Gen 5: 4 games forced, best fit: 298.688679245283, avg fit: 287.00895524867957
+Benchmark games: Gen 5: best fit: 157.0, avg fit: 82.7, completion: 15/75 games
+Gen 6: 11 games forced, best fit: 297.3666666666667, avg fit: 285.44567465653284
+Benchmark games: Gen 6: best fit: 173.0, avg fit: 54.6, completion: 10/75 games
+Gen 7: 8 games forced, best fit: 298.78409090909093, avg fit: 285.86960804849105
+Benchmark games: Gen 7: best fit: 140.0, avg fit: 61.3, completion: 14/75 games
+Gen 8: 3 games forced, best fit: 313.74468085106383, avg fit: 299.28433304436663
+Benchmark games: Gen 8: best fit: 190.0, avg fit: 53.7, completion: 9/75 games
+Gen 9: 3 games forced, best fit: 315.0263157894737, avg fit: 297.91486568441485
+Benchmark games: Gen 9: best fit: 216.0, avg fit: 57.2, completion: 15/75 games
+Gen 10: 4 games forced, best fit: 296.8222222222222, avg fit: 286.63795649632283
+Benchmark games: Gen 10: best fit: 203.0, avg fit: 63.2, completion: 12/75 games
+Gen 11: 3 games forced, best fit: 312.4230769230769, avg fit: 298.14523185280325
+Benchmark games: Gen 11: best fit: 180.0, avg fit: 91.0, completion: 10/75 games
+Gen 12: 8 games forced, best fit: 311.39285714285717, avg fit: 297.0314776651023
+Benchmark games: Gen 12: best fit: 153.0, avg fit: 68.3, completion: 14/75 games
+Gen 13: 0 games forced, best fit: 299.8048780487805, avg fit: 287.7593584410951
+Benchmark games: Gen 13: best fit: 102.5, avg fit: 33.9, completion: 14/75 games
+Gen 14: 7 games forced, best fit: 298.3152173913044, avg fit: 285.9988971407603
+Benchmark games: Gen 14: best fit: 184.0, avg fit: 67.8, completion: 12/75 games
+Gen 15: 0 games forced, best fit: 300.125, avg fit: 287.0368581536724
+Benchmark games: Gen 15: best fit: 227.5, avg fit: 64.1, completion: 6/75 games
+Gen 16: 4 games forced, best fit: 299.21276595744683, avg fit: 286.2001193792353
+Benchmark games: Gen 16: best fit: 155.8, avg fit: 56.6, completion: 13/75 games
+Gen 17: 19 games forced, best fit: 310.125, avg fit: 296.0231941631504
+Benchmark games: Gen 17: best fit: 211.5, avg fit: 85.5, completion: 16/75 games
+Gen 18: 0 games forced, best fit: 300.3265306122449, avg fit: 287.079005905995
+Benchmark games: Gen 18: best fit: 161.0, avg fit: 57.3, completion: 13/75 games
+Gen 19: 9 games forced, best fit: 298.212962962963, avg fit: 284.7715070580169
+Benchmark games: Gen 19: best fit: 167.0, avg fit: 38.1, completion: 8/75 games
+Gen 20: 4 games forced, best fit: 317.8780487804878, avg fit: 298.5910561614778
+Benchmark games: Gen 20: best fit: 117.0, avg fit: 31.1, completion: 6/75 games
+Gen 21: 1 games forced, best fit: 297.8152173913044, avg fit: 286.79561167870594
+Benchmark games: Gen 21: best fit: 145.0, avg fit: 49.0, completion: 9/75 games
+Gen 22: 4 games forced, best fit: 302.9117647058824, avg fit: 286.5636923864749
+Benchmark games: Gen 22: best fit: 184.0, avg fit: 54.7, completion: 11/75 games
+Gen 23: 18 games forced, best fit: 298.3829787234043, avg fit: 284.1681664766328
+Benchmark games: Gen 23: best fit: 183.0, avg fit: 63.8, completion: 9/75 games
+Gen 24: 7 games forced, best fit: 316.22093023255815, avg fit: 296.7733469008203
+Benchmark games: Gen 24: best fit: 160.0, avg fit: 71.8, completion: 13/75 games
+Gen 25: 9 games forced, best fit: 299.9791666666667, avg fit: 285.5889788859488
+Benchmark games: Gen 25: best fit: 189.5, avg fit: 40.4, completion: 8/75 games
+Gen 26: 1 games forced, best fit: 320.0394736842105, avg fit: 298.9350210775381
+Benchmark games: Gen 26: best fit: 190.5, avg fit: 49.7, completion: 10/75 games
+Gen 27: 2 games forced, best fit: 304.4591836734694, avg fit: 286.58245234164485
+Benchmark games: Gen 27: best fit: 165.0, avg fit: 46.9, completion: 9/75 games
+Gen 28: 37 games forced, best fit: 304.1931818181818, avg fit: 280.4246711974076
+Benchmark games: Gen 28: best fit: 178.5, avg fit: 55.6, completion: 14/75 games
+Gen 29: 14 games forced, best fit: 307.9651162790698, avg fit: 295.8911183418559
+Benchmark games: Gen 29: best fit: 164.0, avg fit: 22.2, completion: 10/75 games
+Gen 30: 7 games forced, best fit: 533.8095238095239, avg fit: 530.0272464358225
+Benchmark games: Gen 30: best fit: 183.0, avg fit: 60.8, completion: 10/75 games
+Gen 31: 3 games forced, best fit: 533.8095238095239, avg fit: 531.4619024773785
+Benchmark games: Gen 31: best fit: 182.8, avg fit: 35.7, completion: 10/75 games
+Gen 32: 0 games forced, best fit: 534.3333333333334, avg fit: 532.5408540167232
+Benchmark games: Gen 32: best fit: 149.5, avg fit: 26.8, completion: 8/75 games
+Gen 33: 9 games forced, best fit: 299.63829787234044, avg fit: 284.73842554690555
+Benchmark games: Gen 33: best fit: 114.8, avg fit: 30.4, completion: 9/75 games
+Gen 34: 1 games forced, best fit: 314.14285714285717, avg fit: 298.5707913292329
+Benchmark games: Gen 34: best fit: 158.5, avg fit: 38.8, completion: 11/75 games
+Gen 35: 2 games forced, best fit: 315.5, avg fit: 298.0471224995279
+Benchmark games: Gen 35: best fit: 141.0, avg fit: 30.1, completion: 11/75 games
+Gen 36: 4 games forced, best fit: 301.9347826086956, avg fit: 286.0124902648595
+Benchmark games: Gen 36: best fit: 166.0, avg fit: 37.7, completion: 8/75 games
+Gen 37: 8 games forced, best fit: 310.4390243902439, avg fit: 297.0905981040485
+Benchmark games: Gen 37: best fit: 118.5, avg fit: 19.6, completion: 7/75 games
+Gen 38: 12 games forced, best fit: 298.89130434782606, avg fit: 284.6495743784774
+Benchmark games: Gen 38: best fit: 171.5, avg fit: 39.7, completion: 10/75 games
+Gen 39: 1 games forced, best fit: 300.9270833333333, avg fit: 286.6923744338086
+Benchmark games: Gen 39: best fit: 182.5, avg fit: 38.7, completion: 8/75 games
+Gen 40: 1 games forced, best fit: 298.06382978723406, avg fit: 286.97193689602597
+Benchmark games: Gen 40: best fit: 103.0, avg fit: 26.2, completion: 9/75 games
+Gen 41: 37 games forced, best fit: 297.6630434782609, avg fit: 280.0783464428709
+Benchmark games: Gen 41: best fit: 221.0, avg fit: 74.3, completion: 9/75 games
+Gen 42: 16 games forced, best fit: 299.6509433962264, avg fit: 283.77029570303847
+Benchmark games: Gen 42: best fit: 135.5, avg fit: 42.1, completion: 12/75 games
+Gen 43: 8 games forced, best fit: 312.4404761904762, avg fit: 297.41977040614313
+Benchmark games: Gen 43: best fit: 199.5, avg fit: 48.5, completion: 11/75 games
+Gen 44: 3 games forced, best fit: 299.8780487804878, avg fit: 286.541229302349
+Benchmark games: Gen 44: best fit: 134.0, avg fit: 43.1, completion: 11/75 games
+Gen 45: 11 games forced, best fit: 317.37142857142857, avg fit: 296.5312733453115
+Benchmark games: Gen 45: best fit: 187.0, avg fit: 26.4, completion: 10/75 games
+Gen 46: 19 games forced, best fit: 298.1931818181818, avg fit: 283.23041151855705
+Benchmark games: Gen 46: best fit: 151.0, avg fit: 12.5, completion: 6/75 games
+Gen 47: 8 games forced, best fit: 295.98809523809524, avg fit: 285.8145841179658
+Benchmark games: Gen 47: best fit: 140.5, avg fit: 38.7, completion: 6/75 games
+Gen 48: 0 games forced, best fit: 303.7173913043478, avg fit: 286.6157048193264
+Benchmark games: Gen 48: best fit: 204.5, avg fit: 38.9, completion: 5/75 games
+Gen 49: 14 games forced, best fit: 312.38, avg fit: 296.69775324583725
+Benchmark games: Gen 49: best fit: 179.0, avg fit: 27.6, completion: 7/75 games

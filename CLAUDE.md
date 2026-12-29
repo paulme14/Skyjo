@@ -6,6 +6,18 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A pure-NumPy implementation of an AI agent that learns to play the **Skyjo** card game using an evolutionary strategy (no gradient descent, no deep learning framework). Two competing implementations exist in parallel.
 
+## Aktiver Arbeitsbereich (WICHTIG)
+
+Der User arbeitet derzeit ausschließlich an der One-Hot-Implementierung und dort
+konkret in `One_Hot_Two_hidden/train_with_one_hot_v2.py`.
+
+- Änderungen NUR in `One_Hot_Two_hidden/train_with_one_hot_v2.py` vornehmen.
+- Falls eine Änderung in einer anderen Datei (z.B. `skyjo_engine_for_one_hot.py`,
+  `skyjo_brain_two_hidden.py`, andere Trainer) wirklich notwendig erscheint:
+  **vorher ausdrücklich beim User nachfragen** und Begründung liefern.
+- Root-Implementierung (`/skyjo_engine.py`, `/skyjo_brain.py`, `/train_brain.py`)
+  und `train_with_one_hot.py` (v1) sind aktuell nicht in Bearbeitung.
+
 ## Running the Code
 
 ```powershell

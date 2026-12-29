@@ -1,0 +1,2 @@
+C:\Users\G6\Documents\git\Skyjo\One_Hot_Two_hidden\train_with_one_hot_v2.py:447: RuntimeWarning: invalid value encountered in divide
+  benchmark_fitness_scores / benchmark_games_completed,
