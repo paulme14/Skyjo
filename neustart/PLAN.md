@@ -145,9 +145,26 @@ Aufbau wie in Stufe 3, je 6 Startwerte, Punkte auf 9.999 frischen Runden:
 - Der Punktgewinn ist klein und je Messung statistisch knapp oder nicht gesichert.
 - Bester Bot: `bots_trainiert/tisch_bot_rueckstand.npz` (Startwert 3): 19,4 gegen Regelbots, 14,6 gegen Solo-Bots, 14,4 unter Kopien. Er ist ein Ausreißer nach oben. Nur unter Kopien ist `tisch_bot.npz` mit 13,9 besser.
 
+## Langes Training (Stufe 5)
+
+Drei Läufe wie in Stufe 4, aber mit 500 statt 70 Generationen. Punkte auf 9.000 frischen Runden, Standardfehler etwa 0,1:
+
+| Gegner | Solo-Bot | `tisch_bot.npz` | `tisch_bot_rueckstand.npz` | **`tisch_bot_lang.npz`** |
+|---|---|---|---|---|
+| zwei Regelbots | 20,6 | 20,6 | 19,3 | **19,2** |
+| zwei Solo-Bots | 16,0 | 15,0 | 14,5 | **13,9** |
+| zwei Kopien von sich | 16,0 | 13,6 | 14,2 | **12,7** |
+
+- **Aktueller Bot: `tisch_bot_lang.npz`** (Startwert 2, Generation 210). Startwert 1 (`tisch_bot_lang_gegen_schnelle.npz`) lag in der Validierung minimal vorn (nicht gesichert) und ist gegen Regelbots besser (18,9), unter Kopien aber schlechter (13,8). Ausgewählt wurde nach Pauls Ziel: wenige Punkte im Spiel gegeneinander.
+- Im Mittel über drei Startwerte bringt das lange Training 0,4 bis 0,5 Punkte, unter Kopien 0,8.
+- Die Reaktion auf fast fertige Gegner ist etwa doppelt so stark wie nach 70 Generationen.
+- Drei Viertel des Gewinns kommen bis Generation 150. Noch länger mit denselben Einstellungen lohnt sich kaum.
+- Mehr als die Hälfte der 32 Neuronen trägt einzeln kaum etwas bei. Ein größeres Netz ist also vermutlich nicht der nächste Hebel.
+- Stillstand unter Kopien: 0,9 % der Runden.
+
 ## Nächste Schritte
 
-Noch offen, mit Paul zu besprechen. Vorschlag: gleicher Aufbau, aber deutlich länger trainieren. Bei fünf von sechs Läufen kam der beste Bot erst in den letzten zehn von 70 Generationen.
+Noch offen, mit Paul zu besprechen. Vorschlag: dem Bot eine zusätzliche Information geben, welche Karten schon gesehen wurden, und mit dem gleichen Aufbau vergleichen.
 
 ## Später
 
