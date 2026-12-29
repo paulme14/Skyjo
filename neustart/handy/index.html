@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skyjo gegen Bots</title>
+<meta name="claude:search" content="Kartenspiel fürs Handy: eine Partie Skyjo gegen zwei trainierte Bots. Man tippt auf Stapel, Ablage und eigene Karten, spielt Runden bis 100 Punkte und kann sich einen Tipp vom Bot holen. Blauer Spieltisch mit bunten Zahlenkarten. Auch: Skyjo-App, Skyjo online, Kartenspiel gegen Computer.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+html{height:100%}
+body{margin:0;min-height:100%;color-scheme:dark;background:#17418f radial-gradient(120% 60% at 50% 34%,#2a62c4 0,#17418f 70%) no-repeat;color:#fff;font:500 16px/1.4 Fredoka,"Trebuchet MS",sans-serif;-webkit-tap-highlight-color:transparent;overflow-x:clip}
+main{max-width:520px;margin:auto;padding:8px 16px 28px;display:grid;gap:10px}
+header{display:flex;align-items:center;gap:8px}
+h1{font-size:20px;line-height:1.1;margin:0;flex:1;font-weight:600}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible,summary:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.knopf{min-height:44px;padding:0 14px;border-radius:12px;background:#0f2f6d;font-size:15px}
+.haupt{background:#ffd23f;color:#1b2440;font-weight:600;font-size:16px}
+.gegner{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.platz{border-radius:14px;padding:6px 8px 8px;background:#0f2f6d}
+.platz.dran{box-shadow:0 0 0 3px #ffd23f}
+.name{display:flex;justify-content:space-between;gap:6px;font-size:14px;margin-bottom:5px;white-space:nowrap}
+.name b{font-weight:600}
+.brett{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.ich .brett{gap:8px;max-width:340px;margin:auto}
+.karte{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:3/3.7;border-radius:7px;font-weight:700;font-size:18px;color:#1b2440;background:var(--f);border:2px solid #fff;box-shadow:0 2px 0 #0a2250;user-select:none}
+.ich .karte{aspect-ratio:1/1.08;font-size:30px;border-width:3px;border-radius:10px}
+.zu{background:repeating-linear-gradient(45deg,#e8505b 0 6px,#d23f4c 6px 12px)}
+.weg{background:none;border:2px dashed #5d86cf;box-shadow:none}
+.waehlbar{box-shadow:0 0 0 3px #ffd23f,0 3px 0 3px #0a2250}
+.tipp{box-shadow:0 0 0 4px #7dffcf,0 3px 0 4px #0a2250}
+.neu{outline:3px solid #fff;outline-offset:1px}.dreh .neu{animation:neu .45s ease-out}
+@keyframes neu{from{transform:scale(.6) rotateY(80deg)}}
+.mitte{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;max-width:330px;width:100%;margin:auto;text-align:center;font-size:14px}
+.mitte .karte{font-size:30px;border-width:3px;border-radius:10px;width:68px;margin:0 auto 4px}
+.leer{border:2px dashed #5d86cf;background:none;box-shadow:none}
+.stapel{box-shadow:0 3px 0 #fff,0 5px 0 #0a2250,0 8px 0 #fff,0 10px 0 #0a2250}
+.stapel.waehlbar{box-shadow:0 0 0 3px #ffd23f,0 6px 0 3px #0a2250}
+.stapel.tipp{box-shadow:0 0 0 4px #7dffcf,0 6px 0 4px #0a2250}
+#text{min-height:46px;display:grid;place-items:center;text-align:center;margin:0;font-size:16px;text-wrap:balance}
+.aktion{display:flex;justify-content:center;gap:10px;min-height:44px}
+.letzte{background:#e8505b;border-radius:10px;text-align:center;padding:5px;font-weight:600}
+#ergebnis{background:#fff;color:#1b2440;border-radius:16px;padding:12px 14px;display:grid;gap:8px}
+#ergebnis h2{font-size:20px;line-height:1.15;margin:0}
+#ergebnis p{margin:0;font-size:15px}
+table{width:100%;border-collapse:collapse;font-size:16px;font-variant-numeric:tabular-nums}
+th{font-weight:500;font-size:14px;color:#4b5877}
+td,th{padding:3px 0;text-align:right}td:first-child,th:first-child{text-align:left}
+#ergebnis button{min-height:48px;border-radius:12px}
+details{font-size:15px;background:#0f2f6d;border-radius:12px;padding:0 14px}
+summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
+details p{margin:0 0 12px}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){.neu{animation:none}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Skyjo gegen Bots</h1>
+    <button class="knopf" id="tempo"></button>
+    <button class="knopf" id="neu">Neu</button>
+  </header>
+  <section class="gegner" id="gegner"></section>
+  <div class="letzte" id="letzte" hidden></div>
+  <section class="mitte" id="mitte"></section>
+  <section id="ergebnis" hidden></section>
+  <p id="text" aria-live="polite"></p>
+  <div class="aktion" id="aktion"></div>
+  <section class="platz ich" id="ich"></section>
+  <details>
+    <summary>Regeln und Bot</summary>
+    <p>Ziel: möglichst wenige Punkte. In deinem Zug nimmst du die oberste Ablagekarte und tauschst sie gegen eine eigene Karte, oder du ziehst vom Stapel. Die gezogene Karte tauschst du ein, oder du wirfst sie ab und deckst dafür eine verdeckte Karte auf.</p>
+    <p>Drei gleiche offene Karten in einer Spalte verschwinden. Wer zuerst alles offen hat, beendet die Runde, die anderen haben noch je einen Zug. Hat der Beender nicht allein die wenigsten Punkte, zählen seine Pluspunkte doppelt. Ab 100 Punkten endet die Partie.</p>
+    <p>Ida und Otto spielen beide mit dem trainierten Netz. Es sieht nur seine eigenen offenen Karten und wie viele Karten bei den anderen noch verdeckt sind. „Tipp“ zeigt dir, was der Bot an deiner Stelle tun würde.</p>
+  </details>
+</main>
+<script src="spiel.js"></script>
+<script src="bot.js"></script>
+<script>
+{
+const S = Spiel, genom = S.ladeBot(BOT), $ = id => document.getElementById(id);
+const NAMEN = ['Du', 'Ida', 'Otto'], SPEICHER = 'skyjo-partie-1', ENDE_AB = 100;
+let P;                      // Partie: {r: Runde, gesamt, nr, beginnt, schnell, gewertet}
+let modus = '';             // was der Mensch gerade gewählt hat: '', 'ablage' oder 'abwerfen'
+let tipp = null, meldung = '', frisch = new Set(), uhr = 0, neuSicher = false;
+
+const farbe = w => w < 0 ? '#8f8bf5' : w === 0 ? '#7fd0ff' : w <= 4 ? '#8fdc6a' : w <= 8 ? '#ffe04d' : '#ff8a70';
+const merke = (p, slot) => frisch.add(p + '-' + slot);
+const pause = () => P.schnell ? 350 : 1100;
+const karteWort = w => 'die ' + w;
+
+function sichern() { try { localStorage.setItem(SPEICHER, JSON.stringify(P)); } catch (e) {} }
+function laden() { try { return JSON.parse(localStorage.getItem(SPEICHER)); } catch (e) { return null; } }
+
+function neuePartie() {
+  P = { gesamt: [0, 0, 0], nr: 1, beginnt: -1, schnell: P ? P.schnell : false, gewertet: false };
+  neueRunde();
+}
+function neueRunde() {
+  P.r = S.neueRunde(); P.gewertet = false; modus = ''; tipp = null; frisch.clear();
+  for (const p of [1, 2]) for (const s of S.mischen(S.reihe(12)).slice(0, 2)) P.r.sicht[p][s] = S.OFFEN;
+  meldung = 'Decke zwei deiner Karten auf.';
+  weiter();
+}
+
+// Nach jeder Änderung: zeichnen, speichern und, wenn ein Bot dran ist, seinen Schritt planen.
+function weiter() {
+  const r = P.r;
+  clearTimeout(uhr);
+  if (r.phase === 'ende' && !P.gewertet) {
+    S.punkte(r).summe.forEach((x, p) => { P.gesamt[p] += x; });
+    P.gewertet = true;
+  }
+  sichern();
+  document.body.classList.add('dreh');       // nur nach einem Zug drehen, nicht bei jedem Tippen
+  zeichnen();
+  if ((r.phase === 'ziehen' || r.phase === 'legen') && r.dran !== 0) uhr = setTimeout(botSchritt, pause());
+}
+
+function botSchritt() {
+  const r = P.r, p = r.dran, z = S.botZug(genom, r), top = S.oben(r), hand = r.gezogen;
+  const e = S.ausfuehren(r, z);
+  frisch.clear();
+  if (z.art === 'ziehen') meldung = `${NAMEN[p]} zieht vom Stapel.`;
+  else {
+    merke(p, z.slot);
+    if (z.art === 'ablage') meldung = `${NAMEN[p]} nimmt ${karteWort(top)} von der Ablage und legt ${karteWort(e.alt)} ab.`;
+    if (z.art === 'legen') meldung = `${NAMEN[p]} behält ${karteWort(hand)} und legt ${karteWort(e.alt)} ab.`;
+    if (z.art === 'abwerfen') meldung = `${NAMEN[p]} wirft ${karteWort(hand)} ab und deckt eine ${e.alt} auf.`;
+    if (e.weg.length) meldung += ' Drei gleiche, die Spalte ist weg!';
+  }
+  weiter();
+}
+
+function meinZug(z) {
+  const e = S.ausfuehren(P.r, z);
+  modus = ''; tipp = null; frisch.clear();
+  if (z.slot >= 0) merke(0, z.slot);
+  meldung = z.art === 'ziehen' ? '' : z.art === 'abwerfen' ? `Du deckst eine ${e.alt} auf.` : `Du legst ${karteWort(e.alt)} ab.`;
+  if (e.weg.length) meldung += ' Drei gleiche, die Spalte ist weg!';
+  weiter();
+}
+
+function tippeKarte(s) {
+  const r = P.r;
+  if (r.phase === 'start') {
+    if (r.sicht[0][s] !== S.ZU) return;
+    r.sicht[0][s] = S.OFFEN; frisch.clear(); merke(0, s);
+    if (S.verdeckt(r, 0) === 10) {
+      const summen = [0, 1, 2].map(p => S.summeOffen(r, p));
+      r.dran = P.beginnt >= 0 ? P.beginnt : summen.indexOf(Math.max(...summen));
+      r.phase = 'ziehen';
+      meldung = `${r.dran ? NAMEN[r.dran] + ' beginnt' : 'Du beginnst'}, ${P.beginnt >= 0 ? 'denn die letzte Runde endete dort' : 'denn die offenen Karten sind dort am höchsten'}.`;
+    } else meldung = 'Noch eine.';
+    return weiter();
+  }
+  if (r.dran !== 0) return;
+  if (r.phase === 'ziehen' && modus === 'ablage' && S.kannTauschen(r, s)) meinZug({ art: 'ablage', slot: s });
+  else if (r.phase === 'legen' && modus === 'abwerfen') { if (S.kannAufdecken(r, s)) meinZug({ art: 'abwerfen', slot: s }); }
+  else if (r.phase === 'legen' && S.kannTauschen(r, s)) meinZug({ art: 'legen', slot: s });
+}
+function tippeStapel() { if (P.r.phase === 'ziehen' && P.r.dran === 0) meinZug({ art: 'ziehen', slot: -1 }); }
+function tippeAblage() {
+  const r = P.r;
+  if (r.dran !== 0) return;
+  if (r.phase === 'ziehen') modus = modus === 'ablage' ? '' : 'ablage';
+  else if (r.phase === 'legen') modus = modus === 'abwerfen' ? '' : 'abwerfen';
+  else return;
+  document.body.classList.remove('dreh');
+  zeichnen();
+}
+
+function zeigeTipp() {
+  document.body.classList.remove('dreh');
+  tipp = S.botZug(genom, P.r);
+  modus = tipp.art === 'ablage' || tipp.art === 'abwerfen' ? tipp.art : '';
+  zeichnen();
+}
+
+// --- Zeichnen ---------------------------------------------------------------
+function brett(p, klickbar) {
+  const r = P.r;
+  return '<div class="brett">' + r.werte[p].map((w, s) => {
+    const z = r.sicht[p][s], ort = `Reihe ${(s >> 2) + 1}, Spalte ${s % 4 + 1}`;
+    const kl = ['karte', z === S.ZU ? 'zu' : z === S.WEG ? 'weg' : '', frisch.has(p + '-' + s) && z !== S.WEG ? 'neu' : '',
+                klickbar && klickbar(s) ? 'waehlbar' : '', p === 0 && tipp && tipp.slot === s ? 'tipp' : ''].join(' ');
+    const innen = z === S.OFFEN ? w : '', text = `${ort}: ${z === S.OFFEN ? w : z === S.ZU ? 'verdeckt' : 'entfernt'}`;
+    const stil = z === S.OFFEN ? ` style="--f:${farbe(w)}"` : '';
+    return p === 0 ? `<button id="k${s}" class="${kl}"${stil} aria-label="${text}"${z === S.WEG ? ' disabled' : ''}>${innen}</button>`
+                   : `<div class="${kl}"${stil} role="img" aria-label="${text}">${innen}</div>`;
+  }).join('') + '</div>';
+}
+function kopf(p) {
+  return `<div class="name"><b>${NAMEN[p]}</b><span>${S.summeOffen(P.r, p)} (gesamt ${P.gesamt[p]})</span></div>`;
+}
+
+function zeichnen() {
+  const r = P.r, fokus = document.activeElement && document.activeElement.id;
+  const ich = r.dran === 0 && (r.phase === 'ziehen' || r.phase === 'legen');
+  const dran = p => (r.phase === 'ziehen' || r.phase === 'legen') && r.dran === p ? ' dran' : '';
+  $('gegner').innerHTML = [1, 2].map(p => `<div class="platz${dran(p)}">${kopf(p)}${brett(p)}</div>`).join('');
+
+  let waehlbar = null;
+  if (r.phase === 'start') waehlbar = s => r.sicht[0][s] === S.ZU;
+  else if (ich && modus === 'abwerfen') waehlbar = s => S.kannAufdecken(r, s);
+  else if (ich && (modus === 'ablage' || r.phase === 'legen')) waehlbar = s => S.kannTauschen(r, s);
+  $('ich').className = 'platz ich' + dran(0);
+  $('ich').innerHTML = kopf(0) + brett(0, waehlbar);
+
+  const holen = ich && r.phase === 'ziehen';
+  $('mitte').hidden = r.phase === 'ende';
+  $('mitte').innerHTML =
+    `<div><button id="stapel" class="karte zu stapel ${holen && !modus ? 'waehlbar' : ''} ${tipp && tipp.art === 'ziehen' ? 'tipp' : ''}" aria-label="Vom Stapel ziehen"></button><div style="padding-top:8px">Stapel</div></div>` +
+    `<div>${r.gezogen === null ? '<div class="karte leer"></div>' : `<div class="karte neu" style="--f:${farbe(r.gezogen)}">${r.gezogen}</div>`}<div style="padding-top:8px">Gezogen</div></div>` +
+    `<div><button id="ablage" class="karte ${ich && (modus || holen) ? 'waehlbar' : ''}" style="--f:${farbe(S.oben(r))}" aria-label="Ablage: ${S.oben(r)}">${S.oben(r)}</button><div style="padding-top:8px">Ablage</div></div>`;
+
+  $('letzte').hidden = r.beender < 0 || r.phase === 'ende';
+  $('letzte').textContent = r.beender < 0 ? '' : r.beender === 0 ? 'Letzte Runde: Du hast alles offen' : `Letzte Runde: ${NAMEN[r.beender]} hat alles offen`;
+
+  let text = meldung;
+  if (ich) {
+    if (holen) text = modus ? `Welche Karte tauschst du gegen die ${S.oben(r)}?` : (meldung ? meldung + ' ' : '') + 'Du bist dran: Stapel oder Ablage?';
+    else text = modus ? 'Welche verdeckte Karte deckst du auf?' : `Du hast eine ${r.gezogen} gezogen. Tippe auf eine Karte zum Tauschen, oder wirf sie ab.`;
+  }
+  $('text').hidden = $('aktion').hidden = r.phase === 'ende';
+  $('text').textContent = text;
+  $('aktion').innerHTML = !ich ? '' :
+    (r.phase === 'legen' && S.verdeckt(r, 0) ? `<button class="knopf haupt" id="abwerfen">${modus ? 'Doch tauschen' : 'Abwerfen und aufdecken'}</button>` : '') +
+    (modus === 'ablage' ? '<button class="knopf" id="zurueck">Zurück</button>' : '') +
+    '<button class="knopf" id="tippknopf">Tipp</button>';
+  $('tempo').textContent = P.schnell ? 'Tempo: schnell' : 'Tempo: normal';
+  $('tempo').setAttribute('aria-label', 'Tempo der Bots: ' + (P.schnell ? 'schnell' : 'normal'));
+  $('neu').textContent = neuSicher ? 'Wirklich neu?' : 'Neu';
+  ergebnis();
+  if (fokus && $(fokus)) $(fokus).focus({ preventScroll: true });
+}
+
+function ergebnis() {
+  const r = P.r, box = $('ergebnis');
+  box.hidden = r.phase !== 'ende';
+  if (box.hidden) return;
+  const e = S.punkte(r), aus = Math.max(...P.gesamt) >= ENDE_AB, werte = aus ? P.gesamt : e.summe;
+  const min = Math.min(...werte), sieger = [0, 1, 2].filter(p => werte[p] === min);
+  const wer = sieger.length > 1 ? 'Gleichstand: ' + sieger.map(p => NAMEN[p]).join(' und ')
+    : sieger[0] === 0 ? (aus ? 'Du gewinnst die Partie!' : 'Du hast die wenigsten Punkte!')
+    : `${NAMEN[sieger[0]]} ${aus ? 'gewinnt die Partie' : 'hat die wenigsten Punkte'}`;
+  box.innerHTML = `<h2>${wer}</h2><table><tr><th>Runde ${P.nr}</th><th>Punkte</th><th>Gesamt</th></tr>` +
+    [0, 1, 2].map(p => `<tr><td>${NAMEN[p]}</td><td>${e.summe[p]}</td><td><b>${P.gesamt[p]}</b></td></tr>`).join('') + '</table>' +
+    `<p>${r.beender === 0 ? 'Du hast' : NAMEN[r.beender] + ' hat'} beendet${e.verdoppelt ? `, aber nicht allein die wenigsten Punkte: ${e.roh[r.beender]} zählt doppelt.` : '.'}</p>` +
+    `<button class="haupt" id="naechste">${aus ? 'Neue Partie' : 'Nächste Runde'}</button>`;
+}
+
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('button');
+  if (!b) return;
+  if (b.id !== 'neu') neuSicher = false;
+  if (/^k\d+$/.test(b.id)) return tippeKarte(+b.id.slice(1));
+  if (b.id === 'stapel') return tippeStapel();
+  if (b.id === 'ablage' || b.id === 'abwerfen' || b.id === 'zurueck') return tippeAblage();
+  if (b.id === 'tippknopf') return zeigeTipp();
+  if (b.id === 'tempo') { P.schnell = !P.schnell; sichern(); return zeichnen(); }
+  if (b.id === 'neu') { if (neuSicher) { neuSicher = false; neuePartie(); } else { neuSicher = true; zeichnen(); } return; }
+  if (b.id === 'naechste') {
+    if (Math.max(...P.gesamt) >= ENDE_AB) return neuePartie();
+    P.beginnt = P.r.beender; P.nr++; neueRunde();
+  }
+});
+
+function start(daten) {
+  P = (daten && daten.P) || laden();
+  if (P && P.r) { meldung = P.r.phase === 'start' ? 'Decke zwei deiner Karten auf.' : ''; weiter(); } else neuePartie();
+}
+const hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(() => ({ P }));
+if (hot && hot.ready) hot.ready(start); else start(hot && hot.data);
+}
+</script>
+</body>
+</html>

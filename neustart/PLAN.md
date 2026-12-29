@@ -171,3 +171,9 @@ Noch offen, mit Paul zu besprechen. Vorschlag: dem Bot eine zusätzliche Informa
 - Umstieg auf PyTorch. Paul möchte es dabei lernen, also Schritt für Schritt erklären.
 - Karten der Gegner und gesehene Karten als Eingaben ergänzen und messen, was sie bringen
 - Vergleich mit und ohne Spaltensumme
+
+## Handyspiel
+
+`handy/` enthält eine Webseite, auf der man gegen zwei Kopien von `tisch_bot_lang.npz` spielt: `index.html` (Oberfläche), `spiel.js` (Regeln und Netz), `bot.js` (Gewichte).
+Ein neuer Bot kommt mit `python neustart/handy/bot_exportieren.py BOT.npz` hinein. `test_handy.py` vergleicht JavaScript und Python: 1.500 von 1.500 Runden gleich.
+Spielbar unter https://claude.ai/artifact/RXiWgtKRe6WJSmwzmxqP6A (nur für Paul sichtbar, solange er sie nicht teilt).
