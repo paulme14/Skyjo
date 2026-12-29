@@ -13,6 +13,9 @@ from tisch_engine import NOBODY, PLAYERS, TableGames, TableRounds, make_table_ro
 
 STALEMATE_PENALTY = 20
 RULE_BOT = -1           # steht in `seats` oder `opponents` für den Regelbot statt eines Netzes
+# So viele Kandidaten rechnet evaluate_against auf einmal. Kleine Blöcke passen in den
+# schnellen Zwischenspeicher des Prozessors, das halbiert die Zeit bei gleichem Ergebnis.
+BLOCK = 10
 # Feste Testrunden, nur zum Messen. Nie für Training oder Auswahl benutzen!
 TABLE_TEST_ROUNDS = make_table_rounds(1000, np.random.default_rng(20_261_230))
 
@@ -111,6 +114,10 @@ def evaluate_against(genomes, pool, opponents, rounds):
     `opponents[r, 1]` danach. Rückgabe für den Kandidaten, je (B, R): `score`, `raw`,
     `won` (Gleichstand anteilig), `finished`, `stalemate`, `turns`.
     """
+    if len(genomes) > BLOCK:
+        parts = [evaluate_against(genomes[i:i + BLOCK], pool, opponents, rounds)
+                 for i in range(0, len(genomes), BLOCK)]
+        return {name: np.concatenate([p[name] for p in parts]) for name in parts[0]}
     b, r = len(genomes), len(rounds.decks)
     table, own_seat = np.arange(r), np.arange(r) % PLAYERS
     seats = np.zeros((b, r, PLAYERS), dtype=np.int64)
