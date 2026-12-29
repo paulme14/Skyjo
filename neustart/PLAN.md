@@ -128,9 +128,26 @@ Punkte auf 6.000 frischen Runden, Standardfehler etwa 0,15:
 - Auf die 78. Zahl (verdeckte Karten des schnellsten Gegners) reagiert nur einer von drei Bots messbar. Meist spielt der Bot insgesamt zügiger, statt auf den Gegner zu achten.
 - Vermuteter Grund: Die Zahl ist für alle Züge einer Entscheidung gleich und verschiebt deshalb erst einmal alle Netzscores gemeinsam.
 
+## Rückstand (Stufe 4)
+
+Statt der verdeckten Karten des schnellsten Gegners sieht das Netz jetzt für jeden Zug den Rückstand:
+eigene verdeckte Karten nach dem Zug minus die des schnellsten Gegners, mindestens 0, geteilt durch 12. Es bleiben 79 genutzte Eingaben.
+
+Aufbau wie in Stufe 3, je 6 Startwerte, Punkte auf 9.999 frischen Runden:
+
+| Gegner | Gegnerzahl (alt) | Rückstand (neu) | Unterschied |
+|---|---|---|---|
+| zwei Regelbots | 19,96 | **19,74** | −0,22 ± 0,12 |
+| zwei Solo-Bots | 15,29 | **14,92** | −0,37 ± 0,16 |
+| zwei Kopien von sich | 14,87 | **14,03** | −0,81 ± 0,35 |
+
+- Alle sechs Bots reagieren jetzt sinnvoll: Hat ein Gegner 1 statt 8 verdeckte Karten, öffnen sie 4,9 Prozentpunkte häufiger eine eigene (vorher 0,2).
+- Der Punktgewinn ist klein und je Messung statistisch knapp oder nicht gesichert.
+- Bester Bot: `bots_trainiert/tisch_bot_rueckstand.npz` (Startwert 3): 19,4 gegen Regelbots, 14,6 gegen Solo-Bots, 14,4 unter Kopien. Er ist ein Ausreißer nach oben. Nur unter Kopien ist `tisch_bot.npz` mit 13,9 besser.
+
 ## Nächste Schritte
 
-Noch offen, mit Paul zu besprechen. Vorschlag: statt der 78. Zahl den Rückstand eingeben, also wie viele verdeckte Karten der Bot nach dem Zug mehr hat als der schnellste Gegner (mindestens 0). Diese Zahl unterscheidet sich von Zug zu Zug.
+Noch offen, mit Paul zu besprechen. Vorschlag: gleicher Aufbau, aber deutlich länger trainieren. Bei fünf von sechs Läufen kam der beste Bot erst in den letzten zehn von 70 Generationen.
 
 ## Später
 
