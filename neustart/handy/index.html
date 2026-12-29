@@ -30,6 +30,7 @@ button:focus-visible,summary:focus-visible{outline:3px solid #fff;outline-offset
 .weg{background:none;border:2px dashed #5d86cf;box-shadow:none}
 .waehlbar{box-shadow:0 0 0 3px #ffd23f,0 3px 0 3px #0a2250}
 .tipp{box-shadow:0 0 0 4px #7dffcf,0 3px 0 4px #0a2250}
+.gefragt{outline:4px solid #fff;outline-offset:2px}
 .neu{outline:3px solid #fff;outline-offset:1px}.dreh .neu{animation:neu .45s ease-out}
 @keyframes neu{from{transform:scale(.6) rotateY(80deg)}}
 .mitte{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;max-width:330px;width:100%;margin:auto;text-align:center;font-size:14px}
@@ -109,6 +110,7 @@ const S = Spiel, genom = S.ladeBot(BOT), $ = id => document.getElementById(id);
 const NAMEN = ['Du', 'Ida', 'Otto'], SPEICHER = 'skyjo-partie-1', ARCHIV = 'skyjo-runden-1', BOTNAME = 'tisch_bot_lang', ENDE_AB = 100;
 let P;                      // Partie: {r: Runde, gesamt, nr, beginnt, schnell, gewertet}
 let modus = '';             // was der Mensch gerade gewählt hat: '', 'ablage' oder 'abwerfen'
+let frage = -1;             // verdeckte Karte, bei der noch offen ist: tauschen oder aufdecken
 let schau = null;           // Rückblick: {d: Aufzeichnung, i: Schritt, r: Stand davor, anders: [Schritte]}
 let tipp = null, meldung = '', frisch = new Set(), uhr = 0, neuSicher = false;
 
@@ -125,7 +127,7 @@ function neuePartie() {
   neueRunde();
 }
 function neueRunde() {
-  P.r = S.neueRunde(); P.gewertet = false; P.log = null; modus = ''; tipp = null; frisch.clear();
+  P.r = S.neueRunde(); P.gewertet = false; P.log = null; frage = -1; modus = ''; tipp = null; frisch.clear();
   for (const p of [1, 2]) for (const s of S.mischen(S.reihe(12)).slice(0, 2)) P.r.sicht[p][s] = S.OFFEN;
   meldung = 'Decke zwei deiner Karten auf.';
   weiter();
@@ -165,7 +167,7 @@ function meinZug(z) {
   const wieTipp = tipp && tipp.art === z.art && tipp.slot === z.slot;
   const e = S.spieleUndMerke(P.r, z, P.log);
   if (P.log && wieTipp) P.log.zuege[P.log.zuege.length - 1].tipp = true;
-  modus = ''; tipp = null; frisch.clear();
+  modus = ''; tipp = null; frage = -1; frisch.clear();
   if (z.slot >= 0) merke(0, z.slot);
   meldung = z.art === 'ziehen' ? '' : z.art === 'abwerfen' ? `Du deckst eine ${e.alt} auf.` : `Du legst ${karteWort(e.alt)} ab.`;
   if (e.weg.length) meldung += ' Drei gleiche, die Spalte ist weg!';
@@ -190,12 +192,15 @@ function tippeKarte(s) {
   if (r.dran !== 0) return;
   if (r.phase === 'ziehen' && modus === 'ablage' && S.kannTauschen(r, s)) meinZug({ art: 'ablage', slot: s });
   else if (r.phase === 'legen' && modus === 'abwerfen') { if (S.kannAufdecken(r, s)) meinZug({ art: 'abwerfen', slot: s }); }
-  else if (r.phase === 'legen' && S.kannTauschen(r, s)) meinZug({ art: 'legen', slot: s });
+  else if (r.phase === 'legen' && S.kannAufdecken(r, s)) {        // verdeckt: erst nachfragen, sonst vertippt man sich
+    frage = s; document.body.classList.remove('dreh'); zeichnen();
+  } else if (r.phase === 'legen' && S.kannTauschen(r, s)) meinZug({ art: 'legen', slot: s });
 }
 function tippeStapel() { if (P.r.phase === 'ziehen' && P.r.dran === 0) meinZug({ art: 'ziehen', slot: -1 }); }
 function tippeAblage() {
   const r = P.r;
   if (r.dran !== 0) return;
+  frage = -1;
   if (r.phase === 'ziehen') modus = modus === 'ablage' ? '' : 'ablage';
   else if (r.phase === 'legen') modus = modus === 'abwerfen' ? '' : 'abwerfen';
   else return;
@@ -204,6 +209,7 @@ function tippeAblage() {
 }
 
 function zeigeTipp() {
+  frage = -1;
   document.body.classList.remove('dreh');
   tipp = S.botZug(genom, P.r);
   modus = tipp.art === 'ablage' || tipp.art === 'abwerfen' ? tipp.art : '';
@@ -217,7 +223,7 @@ function brett(p, klickbar) {
   return '<div class="brett">' + r.werte[p].map((w, s) => {
     const z = r.sicht[p][s], ort = `Reihe ${(s >> 2) + 1}, Spalte ${s % 4 + 1}`;
     const kl = ['karte', z === S.ZU ? 'zu' : z === S.WEG ? 'weg' : '', frisch.has(p + '-' + s) && z !== S.WEG ? 'neu' : '',
-                klickbar && klickbar(s) ? 'waehlbar' : '', p === (schau ? schau.r.dran : 0) && tipp && tipp.slot === s ? 'tipp' : ''].join(' ');
+                klickbar && klickbar(s) ? 'waehlbar' : '', p === 0 && !schau && frage === s ? 'gefragt' : '', p === (schau ? schau.r.dran : 0) && tipp && tipp.slot === s ? 'tipp' : ''].join(' ');
     const innen = z === S.OFFEN ? w : '', text = `${ort}: ${z === S.OFFEN ? w : z === S.ZU ? 'verdeckt' : 'entfernt'}`;
     const stil = z === S.OFFEN ? ` style="--f:${farbe(w)}"` : '';
     return p === 0 ? `<button id="k${s}" class="${kl}"${stil} aria-label="${text}"${z === S.WEG ? ' disabled' : ''}>${innen}</button>`
@@ -254,14 +260,16 @@ function zeichnen() {
   let text = meldung;
   if (ich) {
     if (holen) text = modus ? `Welche Karte tauschst du gegen die ${S.oben(r)}?` : (meldung ? meldung + ' ' : '') + 'Du bist dran: Stapel oder Ablage?';
-    else text = modus ? 'Welche verdeckte Karte deckst du auf?' : `Du hast eine ${r.gezogen} gezogen. Tippe auf eine Karte zum Tauschen, oder wirf sie ab.`;
+    else if (frage >= 0) text = `Diese Karte gegen die ${r.gezogen} tauschen, oder die ${r.gezogen} abwerfen und die Karte aufdecken?`;
+    else text = modus ? 'Welche verdeckte Karte deckst du auf?' : `Du hast eine ${r.gezogen} gezogen. Tippe auf eine deiner Karten, oder wirf sie ab.`;
   }
   $('text').hidden = r.phase === 'ende' && !schau;
   $('aktion').hidden = r.phase === 'ende' || !!schau;
   $('rueck').hidden = !schau;
   $('tempo').hidden = $('neu').hidden = !!schau;
   $('text').textContent = text;
-  $('aktion').innerHTML = !ich ? '' :
+  $('aktion').innerHTML = !ich ? '' : frage >= 0 ?
+    '<button class="knopf haupt" id="tauschen">Tauschen</button><button class="knopf haupt" id="aufdecken">Aufdecken</button><button class="knopf" id="zurueck">Zurück</button>' :
     (r.phase === 'legen' && S.verdeckt(r, 0) ? `<button class="knopf haupt" id="abwerfen">${modus ? 'Doch tauschen' : 'Abwerfen und aufdecken'}</button>` : '') +
     (modus === 'ablage' ? '<button class="knopf" id="zurueck">Zurück</button>' : '') +
     '<button class="knopf" id="tippknopf">Tipp</button>';
@@ -431,6 +439,9 @@ document.addEventListener('click', ev => {
   if (b.id === 'schliessen') return schliessen();
   if (schau) return;
   if (/^k\d+$/.test(b.id)) return tippeKarte(+b.id.slice(1));
+  if (b.id === 'tauschen') return meinZug({ art: 'legen', slot: frage });
+  if (b.id === 'aufdecken') return meinZug({ art: 'abwerfen', slot: frage });
+  if (b.id === 'zurueck' && frage >= 0) { frage = -1; return zeichnen(); }
   if (b.id === 'stapel') return tippeStapel();
   if (b.id === 'ablage' || b.id === 'abwerfen' || b.id === 'zurueck') return tippeAblage();
   if (b.id === 'tippknopf') return zeigeTipp();
