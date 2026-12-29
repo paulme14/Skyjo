@@ -177,3 +177,11 @@ Noch offen, mit Paul zu besprechen. Vorschlag: dem Bot eine zusätzliche Informa
 `handy/` enthält eine Webseite, auf der man gegen zwei Kopien von `tisch_bot_lang.npz` spielt: `index.html` (Oberfläche), `spiel.js` (Regeln und Netz), `bot.js` (Gewichte).
 Ein neuer Bot kommt mit `python neustart/handy/bot_exportieren.py BOT.npz` hinein. `test_handy.py` vergleicht JavaScript und Python: 1.500 von 1.500 Runden gleich.
 Spielbar unter https://claude.ai/artifact/RXiWgtKRe6WJSmwzmxqP6A (nur für Paul sichtbar, solange er sie nicht teilt).
+
+### Runden aufzeichnen und auswerten
+
+Die App speichert jede beendete Runde mit allen Zügen und Pauls Notizen in der Datenbank des Artifacts (Sammlung `runden`, nur der Besitzer darf lesen und schreiben). In der App gibt es dazu einen Rückblick Zug für Zug mit dem Zug, den der Bot gespielt hätte.
+
+`node neustart/handy/analyse.js RUNDEN.json [Proben] [Spieler]` spielt jeden möglichen Zug viele Male mit neu verteilten unbekannten Karten zu Ende und zeigt, wie viele Punkte der gespielte Zug kostet. `--selbst N` lässt den Bot gegen sich selbst spielen. Die Kosten gelten unter der Annahme, dass danach alle wie der Bot weiterspielen. `test_analyse.js` prüft Aufzeichnung und Auswertung.
+
+Erster Befund (rund 20.000 Runden des Bots gegen sich selbst): In 38 % der Runden zählen die Punkte des Beenders doppelt. Das kostet im Schnitt 1,3 der 12,9 Punkte je Spieler und Runde. Viele der teuersten Züge decken die letzten Karten auf, obwohl Warten besser wäre. Das Netz sieht die Punkte der Gegner nicht.

@@ -53,6 +53,17 @@ summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
 details p{margin:0 0 12px}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){.neu{animation:none}}
+.rueck{display:grid;gap:10px}
+.rueck input[type=range]{width:100%;height:32px;margin:0;accent-color:#ffd23f}
+.rueck .reihe{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.rueck label{font-size:14px;display:grid;gap:4px}
+.rueck input[type=text]{font:inherit;width:100%;min-height:44px;border-radius:12px;border:2px solid #5d86cf;background:#0f2f6d;color:#fff;padding:0 12px}
+.rueck input::placeholder{color:#b9cbee}
+.rueck p{margin:0;font-size:15px;text-align:center}
+.knopf:disabled{opacity:.45;cursor:default}
+.nebenan{background:#e4eaf6}
+#liste{display:grid;gap:8px;padding-bottom:12px}
+#liste button{text-align:left;background:#17418f;width:100%}
 </style>
 </head>
 <body>
@@ -69,11 +80,25 @@ details p{margin:0 0 12px}
   <p id="text" aria-live="polite"></p>
   <div class="aktion" id="aktion"></div>
   <section class="platz ich" id="ich"></section>
+  <section class="rueck" id="rueck" hidden>
+    <input type="range" id="regler" min="0" aria-label="Schritt der Runde">
+    <div class="reihe"><button class="knopf" id="vor1">Zurück</button><button class="knopf haupt" id="nach1">Weiter</button></div>
+    <button class="knopf" id="abweichung"></button>
+    <label>Notiz zu diesem Zug
+      <input type="text" id="notiz" maxlength="300" placeholder="z. B. Warum zieht Ida hier?" autocomplete="off"></label>
+    <p id="stand"></p>
+    <button class="knopf" id="schliessen">Rückblick schließen</button>
+  </section>
+  <details id="runden">
+    <summary>Gespielte Runden</summary>
+    <div id="liste"></div>
+  </details>
   <details>
     <summary>Regeln und Bot</summary>
     <p>Ziel: möglichst wenige Punkte. In deinem Zug nimmst du die oberste Ablagekarte und tauschst sie gegen eine eigene Karte, oder du ziehst vom Stapel. Die gezogene Karte tauschst du ein, oder du wirfst sie ab und deckst dafür eine verdeckte Karte auf.</p>
     <p>Drei gleiche offene Karten in einer Spalte verschwinden. Wer zuerst alles offen hat, beendet die Runde, die anderen haben noch je einen Zug. Hat der Beender nicht allein die wenigsten Punkte, zählen seine Pluspunkte doppelt. Ab 100 Punkten endet die Partie.</p>
     <p>Ida und Otto spielen beide mit dem trainierten Netz. Es sieht nur seine eigenen offenen Karten und wie viele Karten bei den anderen noch verdeckt sind. „Tipp“ zeigt dir, was der Bot an deiner Stelle tun würde.</p>
+    <p>Jede beendete Runde wird mit allen Zügen gespeichert, auch mit deinen Notizen. Claude kann sie lesen und auswerten.</p>
   </details>
 </main>
 <script src="spiel.js"></script>
@@ -81,9 +106,10 @@ details p{margin:0 0 12px}
 <script>
 {
 const S = Spiel, genom = S.ladeBot(BOT), $ = id => document.getElementById(id);
-const NAMEN = ['Du', 'Ida', 'Otto'], SPEICHER = 'skyjo-partie-1', ENDE_AB = 100;
+const NAMEN = ['Du', 'Ida', 'Otto'], SPEICHER = 'skyjo-partie-1', ARCHIV = 'skyjo-runden-1', BOTNAME = 'tisch_bot_lang', ENDE_AB = 100;
 let P;                      // Partie: {r: Runde, gesamt, nr, beginnt, schnell, gewertet}
 let modus = '';             // was der Mensch gerade gewählt hat: '', 'ablage' oder 'abwerfen'
+let schau = null;           // Rückblick: {d: Aufzeichnung, i: Schritt, r: Stand davor, anders: [Schritte]}
 let tipp = null, meldung = '', frisch = new Set(), uhr = 0, neuSicher = false;
 
 const farbe = w => w < 0 ? '#8f8bf5' : w === 0 ? '#7fd0ff' : w <= 4 ? '#8fdc6a' : w <= 8 ? '#ffe04d' : '#ff8a70';
@@ -99,7 +125,7 @@ function neuePartie() {
   neueRunde();
 }
 function neueRunde() {
-  P.r = S.neueRunde(); P.gewertet = false; modus = ''; tipp = null; frisch.clear();
+  P.r = S.neueRunde(); P.gewertet = false; P.log = null; modus = ''; tipp = null; frisch.clear();
   for (const p of [1, 2]) for (const s of S.mischen(S.reihe(12)).slice(0, 2)) P.r.sicht[p][s] = S.OFFEN;
   meldung = 'Decke zwei deiner Karten auf.';
   weiter();
@@ -112,6 +138,7 @@ function weiter() {
   if (r.phase === 'ende' && !P.gewertet) {
     S.punkte(r).summe.forEach((x, p) => { P.gesamt[p] += x; });
     P.gewertet = true;
+    archivieren();
   }
   sichern();
   document.body.classList.add('dreh');       // nur nach einem Zug drehen, nicht bei jedem Tippen
@@ -121,7 +148,7 @@ function weiter() {
 
 function botSchritt() {
   const r = P.r, p = r.dran, z = S.botZug(genom, r), top = S.oben(r), hand = r.gezogen;
-  const e = S.ausfuehren(r, z);
+  const e = S.spieleUndMerke(r, z, P.log);
   frisch.clear();
   if (z.art === 'ziehen') meldung = `${NAMEN[p]} zieht vom Stapel.`;
   else {
@@ -135,7 +162,9 @@ function botSchritt() {
 }
 
 function meinZug(z) {
-  const e = S.ausfuehren(P.r, z);
+  const wieTipp = tipp && tipp.art === z.art && tipp.slot === z.slot;
+  const e = S.spieleUndMerke(P.r, z, P.log);
+  if (P.log && wieTipp) P.log.zuege[P.log.zuege.length - 1].tipp = true;
   modus = ''; tipp = null; frisch.clear();
   if (z.slot >= 0) merke(0, z.slot);
   meldung = z.art === 'ziehen' ? '' : z.art === 'abwerfen' ? `Du deckst eine ${e.alt} auf.` : `Du legst ${karteWort(e.alt)} ab.`;
@@ -144,6 +173,7 @@ function meinZug(z) {
 }
 
 function tippeKarte(s) {
+  if (schau) return;
   const r = P.r;
   if (r.phase === 'start') {
     if (r.sicht[0][s] !== S.ZU) return;
@@ -152,6 +182,7 @@ function tippeKarte(s) {
       const summen = [0, 1, 2].map(p => S.summeOffen(r, p));
       r.dran = P.beginnt >= 0 ? P.beginnt : summen.indexOf(Math.max(...summen));
       r.phase = 'ziehen';
+      P.log = S.aufzeichnungStarten(r);
       meldung = `${r.dran ? NAMEN[r.dran] + ' beginnt' : 'Du beginnst'}, ${P.beginnt >= 0 ? 'denn die letzte Runde endete dort' : 'denn die offenen Karten sind dort am höchsten'}.`;
     } else meldung = 'Noch eine.';
     return weiter();
@@ -180,12 +211,13 @@ function zeigeTipp() {
 }
 
 // --- Zeichnen ---------------------------------------------------------------
+const blick = () => (schau ? schau.r : P.r);
 function brett(p, klickbar) {
-  const r = P.r;
+  const r = blick();
   return '<div class="brett">' + r.werte[p].map((w, s) => {
     const z = r.sicht[p][s], ort = `Reihe ${(s >> 2) + 1}, Spalte ${s % 4 + 1}`;
     const kl = ['karte', z === S.ZU ? 'zu' : z === S.WEG ? 'weg' : '', frisch.has(p + '-' + s) && z !== S.WEG ? 'neu' : '',
-                klickbar && klickbar(s) ? 'waehlbar' : '', p === 0 && tipp && tipp.slot === s ? 'tipp' : ''].join(' ');
+                klickbar && klickbar(s) ? 'waehlbar' : '', p === (schau ? schau.r.dran : 0) && tipp && tipp.slot === s ? 'tipp' : ''].join(' ');
     const innen = z === S.OFFEN ? w : '', text = `${ort}: ${z === S.OFFEN ? w : z === S.ZU ? 'verdeckt' : 'entfernt'}`;
     const stil = z === S.OFFEN ? ` style="--f:${farbe(w)}"` : '';
     return p === 0 ? `<button id="k${s}" class="${kl}"${stil} aria-label="${text}"${z === S.WEG ? ' disabled' : ''}>${innen}</button>`
@@ -193,12 +225,12 @@ function brett(p, klickbar) {
   }).join('') + '</div>';
 }
 function kopf(p) {
-  return `<div class="name"><b>${NAMEN[p]}</b><span>${S.summeOffen(P.r, p)} (gesamt ${P.gesamt[p]})</span></div>`;
+  return `<div class="name"><b>${NAMEN[p]}</b><span>${S.summeOffen(blick(), p)}${schau ? '' : ` (gesamt ${P.gesamt[p]})`}</span></div>`;
 }
 
 function zeichnen() {
-  const r = P.r, fokus = document.activeElement && document.activeElement.id;
-  const ich = r.dran === 0 && (r.phase === 'ziehen' || r.phase === 'legen');
+  const r = blick(), fokus = document.activeElement && document.activeElement.id;
+  const ich = !schau && r.dran === 0 && (r.phase === 'ziehen' || r.phase === 'legen');
   const dran = p => (r.phase === 'ziehen' || r.phase === 'legen') && r.dran === p ? ' dran' : '';
   $('gegner').innerHTML = [1, 2].map(p => `<div class="platz${dran(p)}">${kopf(p)}${brett(p)}</div>`).join('');
 
@@ -224,7 +256,10 @@ function zeichnen() {
     if (holen) text = modus ? `Welche Karte tauschst du gegen die ${S.oben(r)}?` : (meldung ? meldung + ' ' : '') + 'Du bist dran: Stapel oder Ablage?';
     else text = modus ? 'Welche verdeckte Karte deckst du auf?' : `Du hast eine ${r.gezogen} gezogen. Tippe auf eine Karte zum Tauschen, oder wirf sie ab.`;
   }
-  $('text').hidden = $('aktion').hidden = r.phase === 'ende';
+  $('text').hidden = r.phase === 'ende' && !schau;
+  $('aktion').hidden = r.phase === 'ende' || !!schau;
+  $('rueck').hidden = !schau;
+  $('tempo').hidden = $('neu').hidden = !!schau;
   $('text').textContent = text;
   $('aktion').innerHTML = !ich ? '' :
     (r.phase === 'legen' && S.verdeckt(r, 0) ? `<button class="knopf haupt" id="abwerfen">${modus ? 'Doch tauschen' : 'Abwerfen und aufdecken'}</button>` : '') +
@@ -239,7 +274,7 @@ function zeichnen() {
 
 function ergebnis() {
   const r = P.r, box = $('ergebnis');
-  box.hidden = r.phase !== 'ende';
+  box.hidden = r.phase !== 'ende' || !!schau;
   if (box.hidden) return;
   const e = S.punkte(r), aus = Math.max(...P.gesamt) >= ENDE_AB, werte = aus ? P.gesamt : e.summe;
   const min = Math.min(...werte), sieger = [0, 1, 2].filter(p => werte[p] === min);
@@ -249,13 +284,152 @@ function ergebnis() {
   box.innerHTML = `<h2>${wer}</h2><table><tr><th>Runde ${P.nr}</th><th>Punkte</th><th>Gesamt</th></tr>` +
     [0, 1, 2].map(p => `<tr><td>${NAMEN[p]}</td><td>${e.summe[p]}</td><td><b>${P.gesamt[p]}</b></td></tr>`).join('') + '</table>' +
     `<p>${r.beender === 0 ? 'Du hast' : NAMEN[r.beender] + ' hat'} beendet${e.verdoppelt ? `, aber nicht allein die wenigsten Punkte: ${e.roh[r.beender]} zählt doppelt.` : '.'}</p>` +
-    `<button class="haupt" id="naechste">${aus ? 'Neue Partie' : 'Nächste Runde'}</button>`;
+    `<button class="haupt" id="naechste">${aus ? 'Neue Partie' : 'Nächste Runde'}</button>` +
+    (P.log ? '<button class="nebenan" id="ansehen">Runde ansehen</button>' : '');
 }
+
+// --- Archiv: erst auf dem Gerät, dann in der Datenbank der Seite ---------------
+const archiv = new Map();          // id -> Aufzeichnung; neu: true heißt noch nicht übertragen
+let db = null, dbFertig = false, sendet = false, sendeFehler = false;
+
+function archivSichern() {
+  const alle = [...archiv.values()].sort((a, b) => b.zeit - a.zeit);
+  // Auf dem Gerät bleiben die letzten 30 und alles, was noch nicht übertragen ist.
+  try { localStorage.setItem(ARCHIV, JSON.stringify(alle.filter((d, i) => i < 30 || d.neu))); } catch (e) {}
+}
+function archivieren() {
+  if (!P.log) return;
+  const r = P.r, e = S.punkte(r), zeit = Date.now();
+  const d = { id: 'r' + zeit + '-' + Math.random().toString(36).slice(2, 6), zeit, bot: BOTNAME, nr: P.nr, start: P.log.start, zuege: P.log.zuege,
+              roh: e.roh, summe: e.summe, verdoppelt: e.verdoppelt, beender: r.beender, gesamt: P.gesamt.slice(), notizen: {}, neu: true };
+  P.log.id = d.id;
+  archiv.set(d.id, d);
+  archivSichern(); listeZeigen(); senden();
+}
+async function senden() {
+  if (!db || sendet) return;
+  sendet = true;
+  try {
+    for (let d; (d = [...archiv.values()].find(x => x.neu));) {
+      const { neu, ...inhalt } = d, text = JSON.stringify(inhalt);
+      await db.doc('runden/' + d.id).set(JSON.parse(text));
+      const { neu: _, ...jetzt } = d;
+      if (JSON.stringify(jetzt) === text) d.neu = false;       // sonst kam inzwischen eine Notiz dazu
+      sendeFehler = false;
+      archivSichern();
+    }
+  } catch (e) { sendeFehler = true; }
+  sendet = false;
+  standZeigen();
+}
+async function datenbank() {
+  try { db = window.claude && window.claude.use ? await window.claude.use('db') : null; } catch (e) { db = null; }
+  dbFertig = true;
+  standZeigen();
+  if (!db) return;
+  senden();
+  try {
+    const snap = await db.collection('runden').orderBy('zeit', 'desc').limit(100).get();
+    for (const x of snap.docs) {
+      const alt = archiv.get(x.id);
+      if (!(alt && alt.neu) && !(schau && schau.d.id === x.id)) archiv.set(x.id, JSON.parse(JSON.stringify(x.data())));
+    }
+    archivSichern(); listeZeigen();
+  } catch (e) {}
+}
+function standZeigen() {
+  if (!schau) return;
+  $('stand').textContent = !schau.d.neu ? 'Gespeichert. Claude kann diese Runde lesen.'
+    : sendeFehler || (dbFertig && !db) ? 'Bisher nur auf diesem Gerät gespeichert. Beim nächsten Öffnen wird es noch einmal versucht.' : 'Wird gespeichert …';
+}
+function listeZeigen() {
+  const box = $('liste'), alle = [...archiv.values()].sort((a, b) => b.zeit - a.zeit).slice(0, 100);
+  box.replaceChildren(...alle.map(d => {
+    const b = document.createElement('button'), n = Object.keys(d.notizen || {}).length;
+    b.className = 'knopf'; b.dataset.runde = d.id;
+    b.textContent = `${new Date(d.zeit).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}: Du ${d.summe[0]}, Ida ${d.summe[1]}, Otto ${d.summe[2]}` + (n ? ` (${n} ${n > 1 ? 'Notizen' : 'Notiz'})` : '');
+    return b;
+  }));
+  if (!alle.length) box.textContent = 'Noch keine Runde zu Ende gespielt.';
+}
+
+// --- Rückblick ----------------------------------------------------------------
+const ort = s => `Reihe ${(s >> 2) + 1}, Spalte ${s % 4 + 1}`;
+function zugText(r, z) {
+  if (z.art === 'ziehen') return 'vom Stapel ziehen';
+  if (z.art === 'abwerfen') return `die ${r.gezogen} abwerfen und ${ort(z.slot)} aufdecken`;
+  const da = r.sicht[r.dran][z.slot] === S.ZU ? 'eine verdeckte Karte' : `die ${r.werte[r.dran][z.slot]}`;
+  return `die ${z.art === 'ablage' ? S.oben(r) + ' von der Ablage' : r.gezogen} gegen ${da} tauschen (${ort(z.slot)})`;
+}
+function rueckblick(id) {
+  const d = archiv.get(id);
+  if (!d) return;
+  clearTimeout(uhr);
+  const mein = [], anders = [];
+  d.zuege.forEach((z, i) => {
+    if (z.p !== 0) return;
+    const r = S.nachspielen(d, i), alle = S.alleZuege(genom, r), bot = S.botZug(genom, r);
+    const wert = q => alle.find(a => a.art === q.art && a.slot === q.slot).score;
+    mein.push(i);
+    if (wert(z) !== wert(bot)) anders.push(i);           // gleicher Netzscore heißt gleichwertiger Zug
+  });
+  schau = { d, mein, anders };
+  schritt(0);
+  scrollTo(0, 0);
+}
+function schritt(i) {
+  const d = schau.d, n = d.zuege.length;
+  notizMerken();
+  schau.i = i = Math.max(0, Math.min(n, i));
+  const r = schau.r = S.nachspielen(d, i), z = d.zuege[i];
+  modus = ''; tipp = null; frisch.clear();
+  if (!z) meldung = `Ende: Du ${d.summe[0]}, Ida ${d.summe[1]}, Otto ${d.summe[2]}. Du hast ${schau.mein.length - schau.anders.length} von ${schau.mein.length} Entscheidungen wie der Bot getroffen.`;
+  else {
+    if (z.slot >= 0) merke(z.p, z.slot);
+    meldung = `${NAMEN[z.p]}: ${zugText(r, z)}.`;
+    if (schau.anders.includes(i)) {
+      tipp = S.botZug(genom, r);
+      meldung += ` Der Bot würde ${zugText(r, tipp)}.`;
+    } else if (z.p === 0) meldung += ' Der Bot sieht es genauso.';
+  }
+  $('regler').max = n; $('regler').value = i;
+  $('vor1').disabled = i === 0; $('nach1').disabled = i === n;
+  const naechste = schau.anders.find(x => x > i);
+  $('abweichung').disabled = naechste === undefined;
+  $('abweichung').textContent = !schau.anders.length ? 'Du hast immer wie der Bot gespielt' : naechste === undefined ? 'Keine weitere Abweichung vom Bot' : 'Zur nächsten Abweichung vom Bot';
+  $('notiz').value = (d.notizen || {})[i] || '';
+  document.body.classList.remove('dreh');
+  zeichnen(); standZeigen();
+}
+function notizMerken() {
+  if (!schau || schau.i === undefined) return;
+  const d = schau.d, text = $('notiz').value.trim(), alt = (d.notizen || {})[schau.i] || '';
+  if (text === alt) return;
+  d.notizen = { ...d.notizen };
+  if (text) d.notizen[schau.i] = text; else delete d.notizen[schau.i];
+  d.neu = true;
+  archivSichern(); listeZeigen(); senden(); standZeigen();
+}
+function schliessen() {
+  notizMerken();
+  schau = null; tipp = null; modus = ''; frisch.clear();
+  meldung = P.r.phase === 'start' ? 'Decke zwei deiner Karten auf.' : '';
+  weiter();
+}
+$('regler').addEventListener('input', () => schritt(+$('regler').value));
+$('notiz').addEventListener('change', notizMerken);
 
 document.addEventListener('click', ev => {
   const b = ev.target.closest('button');
   if (!b) return;
   if (b.id !== 'neu') neuSicher = false;
+  if (b.dataset.runde) { if (schau) notizMerken(); schau = null; return rueckblick(b.dataset.runde); }
+  if (b.id === 'ansehen') return rueckblick(P.log.id);
+  if (b.id === 'vor1') return schritt(schau.i - 1);
+  if (b.id === 'nach1') return schritt(schau.i + 1);
+  if (b.id === 'abweichung') return schritt(schau.anders.find(x => x > schau.i));
+  if (b.id === 'schliessen') return schliessen();
+  if (schau) return;
   if (/^k\d+$/.test(b.id)) return tippeKarte(+b.id.slice(1));
   if (b.id === 'stapel') return tippeStapel();
   if (b.id === 'ablage' || b.id === 'abwerfen' || b.id === 'zurueck') return tippeAblage();
@@ -269,9 +443,12 @@ document.addEventListener('click', ev => {
 });
 
 function start(daten) {
+  try { for (const d of JSON.parse(localStorage.getItem(ARCHIV)) || []) archiv.set(d.id, d); } catch (e) {}
+  listeZeigen(); datenbank();
   P = (daten && daten.P) || laden();
   if (P && P.r) { meldung = P.r.phase === 'start' ? 'Decke zwei deiner Karten auf.' : ''; weiter(); } else neuePartie();
 }
+addEventListener('pagehide', notizMerken);
 const hot = window.claude && window.claude.hot;
 if (hot && hot.snapshot) hot.snapshot(() => ({ P }));
 if (hot && hot.ready) hot.ready(start); else start(hot && hot.data);

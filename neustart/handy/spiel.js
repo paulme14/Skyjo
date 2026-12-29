@@ -155,17 +155,20 @@ const Spiel = (() => {
     return x;
   }
 
-  // Bester Zug für den Spieler am Zug: {art: 'ablage'|'ziehen'|'legen'|'abwerfen', slot}
-  function botZug(genom, r) {
+  // Alle erlaubten Züge des Spielers am Zug mit ihrem Netzscore:
+  // {art: 'ablage'|'ziehen'|'legen'|'abwerfen', slot, score}
+  function alleZuege(genom, r) {
     const zuege = [], legenArt = r.phase === 'ziehen' ? 'ablage' : 'legen';
     const karte = r.phase === 'ziehen' ? oben(r) : r.gezogen;
-    for (let s = 0; s < SLOTS; s++)
-      if (kannTauschen(r, s)) zuege.push({ art: legenArt, slot: s, x: eingaben(r, s, karte, false) });
-    if (r.phase === 'ziehen') zuege.push({ art: 'ziehen', slot: -1, x: eingaben(r, -1, null, true) });
-    else for (let s = 0; s < SLOTS; s++)
-      if (kannAufdecken(r, s)) zuege.push({ art: 'abwerfen', slot: s, x: eingaben(r, s, null, false) });
-    let best = null, wert = -Infinity;
-    for (const z of zuege) { const w = netzscore(genom, z.x); if (w > wert) { wert = w; best = z; } }
+    const dazu = (art, slot, k, unbekannt) => zuege.push({ art, slot, score: netzscore(genom, eingaben(r, slot, k, unbekannt)) });
+    for (let s = 0; s < SLOTS; s++) if (kannTauschen(r, s)) dazu(legenArt, s, karte, false);
+    if (r.phase === 'ziehen') dazu('ziehen', -1, null, true);
+    else for (let s = 0; s < SLOTS; s++) if (kannAufdecken(r, s)) dazu('abwerfen', s, null, false);
+    return zuege;
+  }
+  function botZug(genom, r) {
+    let best = null;
+    for (const z of alleZuege(genom, r)) if (!best || z.score > best.score) best = z;
     return { art: best.art, slot: best.slot };
   }
   function ausfuehren(r, z) {
@@ -174,7 +177,35 @@ const Spiel = (() => {
     return z.art === 'legen' ? gezogeneLegen(r, z.slot) : abwerfen(r, z.slot);
   }
 
-  return { ZU, OFFEN, WEG, neueRunde, mischen, reihe, verdeckt, oben, summeOffen, ablageNehmen, ziehen,
+  // --- Aufzeichnung ----------------------------------------------------------
+  // start: {werte, offen: Slots je Spieler, ablage, dran}, zuege: [{p, art, slot, karte, alt}]
+  // karte ist beim Ziehen die gezogene, sonst die gelegte oder abgeworfene Karte.
+  function aufzeichnungStarten(r) {
+    return { start: { werte: r.werte.map(w => w.slice()), ablage: oben(r), dran: r.dran,
+                      offen: r.sicht.map(v => reihe(SLOTS).filter(s => v[s] === OFFEN)) }, zuege: [] };
+  }
+  // Führt den Zug aus und hängt ihn an die Aufzeichnung an (log darf null sein).
+  function spieleUndMerke(r, z, log) {
+    const p = r.dran, karte = r.phase === 'ziehen' ? oben(r) : r.gezogen, e = ausfuehren(r, z);
+    if (log) log.zuege.push(z.art === 'ziehen' ? { p, art: z.art, slot: -1, karte: e.gezogen }
+                                               : { p, art: z.art, slot: z.slot, karte, alt: e.alt });
+    return e;
+  }
+  // Stand der Runde nach den ersten n Schritten. Der Stapel enthält nur Platzhalter.
+  function nachspielen(log, n) {
+    const r = neueRunde(kartensatz()), a = log.start;
+    r.werte = a.werte.map(w => w.slice());
+    r.ablage = [a.ablage];
+    r.sicht = a.offen.map(o => reihe(SLOTS).map(s => (o.includes(s) ? OFFEN : ZU)));
+    r.dran = a.dran; r.phase = 'ziehen';
+    for (const z of log.zuege.slice(0, n)) {
+      ausfuehren(r, z);
+      if (z.art === 'ziehen') r.gezogen = z.karte;
+    }
+    return r;
+  }
+
+  return { netzscore, eingaben, alleZuege, kartensatz, aufzeichnungStarten, spieleUndMerke, nachspielen, ZU, OFFEN, WEG, neueRunde, mischen, reihe, verdeckt, oben, summeOffen, ablageNehmen, ziehen,
            gezogeneLegen, abwerfen, punkte, ladeBot, botZug, ausfuehren, kannTauschen, kannAufdecken };
 })();
 if (typeof module !== 'undefined') module.exports = Spiel;
