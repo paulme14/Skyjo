@@ -6,7 +6,12 @@ Ablauf wie in `evolution.py`, nur spielen die Kandidaten gegen Gegner aus einem
 Pool: der Solo-Bot, die Elite der letzten Generation und eingefrorene frühere Bots.
 Jede Runde lost zwei Gegner aus, für alle Kandidaten dieselben.
 
-Der beste Bot wird auf festen Validierungsrunden gegen zwei Solo-Bots bestimmt.
+Mit `--regelbots 0.3` ist jeder Gegnerplatz mit 30 % Wahrscheinlichkeit ein Regelbot.
+Er beendet früh, so lernt der Bot, auf fast fertige Gegner zu reagieren.
+
+Der beste Bot wird auf festen Validierungsrunden gegen feste Gegner bestimmt: zwei
+Solo-Bots, mit Regelbots im Training je zu einem Drittel gegen zwei Solo-Bots, zwei
+Regelbots und einen von jedem.
 TABLE_TEST_ROUNDS dienen nur der Anzeige.
 
 Drei Einstellungen weichen vom Solotraining ab, gewählt in Vergleichsläufen:
@@ -29,15 +34,17 @@ import numpy as np
 from evolution import (CHECK_EVERY, CHUNKS, ELITE, POPULATION, evaluate_parallel,
                        next_generation)
 from net import GENOME_DIM_TISCH, HIDDEN_DIM, INPUT_DIM, PRESSURE_DIM
-from tisch_engine import make_table_rounds
-from tisch_fitness import TABLE_TEST_ROUNDS, evaluate_against, fitness, load_table_bot
+from tisch_engine import TableRounds, make_table_rounds
+from tisch_fitness import (RULE_BOT, TABLE_TEST_ROUNDS, evaluate_against, fitness,
+                           load_table_bot)
 
 ROUNDS = 300
 SIGMA_START, SIGMA_PRESSURE = 0.015, 0.05       # alle Gewichte / Gewichte der Druck-Eingaben
 SIGMA_DECAY, SIGMA_FLOOR = 0.995, 0.2           # Abklingen pro Generation, höchstens auf ein Fünftel
 FREEZE_EVERY = 20       # alle so viele Generationen kommt der beste Bot in den Pool
 MAX_FROZEN = 10         # nur die jüngsten bleiben
-START_BOT = Path(__file__).parent / "bots_trainiert" / "bester_bot.npz"
+SOLO_BOT = Path(__file__).parent / "bots_trainiert" / "bester_bot.npz"     # immer im Pool
+START_BOT = SOLO_BOT
 
 # Feste Runden zur Auswahl des besten Bots, getrennt von Training und Test.
 TABLE_VALIDATION_ROUNDS = make_table_rounds(1000, np.random.default_rng(778))
@@ -58,10 +65,29 @@ def sigma_per_weight(sigma):
     return sigmas
 
 
-def evaluate_against_two(pool, genomes, opponent, rounds):
-    """Alle Kandidaten gegen zwei Kopien von `opponent` (2593,)."""
-    both = np.zeros((len(rounds.decks), 2), dtype=np.int64)
-    return evaluate_parallel(pool, genomes, opponent[None], both, rounds, evaluate_fn=evaluate_against)
+def evaluate_against_two(pool, genomes, opponent, rounds, opponents=None):
+    """Alle Kandidaten gegen zwei Kopien von `opponent` (2593,).
+
+    `opponents (R, 2)` ändert das: 0 steht für `opponent`, RULE_BOT für den Regelbot.
+    """
+    if opponents is None:
+        opponents = np.zeros((len(rounds.decks), 2), dtype=np.int64)
+    return evaluate_parallel(pool, genomes, opponent[None], opponents, rounds,
+                             evaluate_fn=evaluate_against)
+
+
+def validate(pool, genomes, solo, with_rule_bots):
+    """Validierungsfitness der Kandidaten gegen feste Gegner, siehe oben."""
+    rounds = TABLE_VALIDATION_ROUNDS
+    if not with_rule_bots:
+        return fitness(evaluate_against_two(pool, genomes, solo, rounds))
+    third = len(rounds.decks) // 3      # drei gleich große Teile, ein Rest bleibt ungenutzt
+    opponents = np.zeros((3 * third, 2), dtype=np.int64)
+    opponents[third:2 * third] = RULE_BOT
+    mixed = np.arange(2 * third, 3 * third)
+    opponents[mixed, mixed % 2] = RULE_BOT
+    rounds = TableRounds(*(part[:3 * third] for part in rounds))
+    return fitness(evaluate_against_two(pool, genomes, solo, rounds, opponents))
 
 
 def summary(result, prefix):
@@ -72,19 +98,22 @@ def summary(result, prefix):
     return {f"{prefix}_{name}": round(float(v.mean()), 3) for name, v in zip(TEST_COLUMNS, values)}
 
 
-def train(generations, seed, out, start=START_BOT, workers=1):
-    """Trainiert und speichert den besten Bot und den Verlauf. Gibt sein Genom zurück."""
+def train(generations, seed, out, start=START_BOT, workers=1, rule_bots=0.0):
+    """Trainiert und speichert den besten Bot und den Verlauf. Gibt sein Genom zurück.
+
+    rule_bots: Wahrscheinlichkeit, dass ein Gegnerplatz ein Regelbot ist.
+    """
     rng = np.random.default_rng(seed)
-    solo = load_table_bot(start)
-    noise = rng.standard_normal((POPULATION - 1, len(solo)), dtype=np.float32)
-    genomes = np.concatenate([solo[None], solo + noise * np.float32(sigma_at(0))])
-    elite, frozen = solo[None], []
+    solo, first = load_table_bot(SOLO_BOT), load_table_bot(start)
+    noise = rng.standard_normal((POPULATION - 1, len(first)), dtype=np.float32)
+    genomes = np.concatenate([first[None], first + noise * np.float32(sigma_at(0))])
+    elite, frozen = first[None], []
     out = Path(out).with_suffix(".npz")
     out.parent.mkdir(parents=True, exist_ok=True)
     pool = mp.Pool(workers) if workers > 1 else None
-    best, best_validation = solo, -np.inf
+    best, best_validation = first, -np.inf
     columns = ["generation", "best_fitness", "mean_fitness", "sigma", "seconds", "validation_fitness",
-               *(f"solo_{c}" for c in TEST_COLUMNS), *(f"self_{c}" for c in TEST_COLUMNS)]
+               *(f"{prefix}_{c}" for prefix in ("solo", "self", "rule") for c in TEST_COLUMNS)]
     try:
         with open(out.with_suffix(".csv"), "w", newline="") as file:
             log = csv.DictWriter(file, columns)
@@ -94,6 +123,8 @@ def train(generations, seed, out, start=START_BOT, workers=1):
                 sigma = sigma_at(generation)
                 rivals = np.concatenate([solo[None], *(f[None] for f in frozen), elite])
                 opponents = rng.integers(len(rivals), size=(ROUNDS, 2))
+                if rule_bots > 0:
+                    opponents[rng.random(opponents.shape) < rule_bots] = RULE_BOT
                 fit = fitness(evaluate_parallel(pool, genomes, rivals, opponents,
                                                 make_table_rounds(ROUNDS, rng),
                                                 evaluate_fn=evaluate_against))
@@ -107,16 +138,17 @@ def train(generations, seed, out, start=START_BOT, workers=1):
 
                 if generation % CHECK_EVERY == 0 or generation == generations - 1:
                     # In der ersten Prüfung tritt auch der Startbot an, er ist die Messlatte.
-                    candidates = elite if generation else np.concatenate([solo[None], elite])
-                    validation = fitness(evaluate_against_two(pool, candidates, solo,
-                                                              TABLE_VALIDATION_ROUNDS))
+                    candidates = elite if generation else np.concatenate([first[None], elite])
+                    validation = validate(pool, candidates, solo, rule_bots > 0)
                     if validation.max() > best_validation:
                         best, best_validation = candidates[validation.argmax()], validation.max()
                         np.savez(out, genome=best, generation=generation, seed=seed,
                                  validation_fitness=best_validation)
                     row["validation_fitness"] = round(best_validation, 2)
-                    for prefix, rival in (("solo", solo), ("self", best)):      # nur zur Anzeige
-                        test = evaluate_against_two(pool, best[None], rival, TABLE_TEST_ROUNDS)
+                    two_rule_bots = np.full((len(TABLE_TEST_ROUNDS.decks), 2), RULE_BOT)
+                    for prefix, rival, seats in (("solo", solo, None), ("self", best, None),
+                                                 ("rule", solo, two_rule_bots)):    # nur zur Anzeige
+                        test = evaluate_against_two(pool, best[None], rival, TABLE_TEST_ROUNDS, seats)
                         row |= summary(test, prefix)
                     print("  ".join(f"{k}={v}" for k, v in row.items()), flush=True)
                 log.writerow(row)
@@ -132,10 +164,14 @@ def main():
     parser.add_argument("--generations", type=int, default=200)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--out", default="tisch.npz", help="Zieldatei, der Verlauf kommt daneben als .csv")
-    parser.add_argument("--start", default=START_BOT, help="Bot, mit dem das Training beginnt")
+    parser.add_argument("--start", default=START_BOT, help="Solo- oder Tisch-Bot, mit dem das Training beginnt")
+    parser.add_argument("--regelbots", type=float, default=0.0, metavar="P",
+                        help="Wahrscheinlichkeit, dass ein Gegnerplatz ein Regelbot ist (0 bis 1)")
     parser.add_argument("--workers", type=int, default=min(CHUNKS, os.cpu_count() or 1))
     args = parser.parse_args()
-    train(args.generations, args.seed, args.out, args.start, args.workers)
+    if not 0 <= args.regelbots <= 1:
+        parser.error("--regelbots muss zwischen 0 und 1 liegen")
+    train(args.generations, args.seed, args.out, args.start, args.workers, args.regelbots)
 
 
 if __name__ == "__main__":

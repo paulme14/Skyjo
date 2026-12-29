@@ -5,12 +5,14 @@ es für alle drei, wenn nach 25 Zügen niemand beendet hat ("Stillstand").
 """
 import numpy as np
 
+from bots import rule_draw_scores, rule_play_scores
 from encoding import encode_draw, encode_play, legal_draw, legal_play
 from fitness import play_to_end
 from net import GENOME_DIM, FastNet, add_pressure, best_legal
 from tisch_engine import NOBODY, PLAYERS, TableGames, TableRounds, make_table_rounds
 
 STALEMATE_PENALTY = 20
+RULE_BOT = -1           # steht in `seats` oder `opponents` für den Regelbot statt eines Netzes
 # Feste Testrunden, nur zum Messen. Nie für Training oder Auswahl benutzen!
 TABLE_TEST_ROUNDS = make_table_rounds(1000, np.random.default_rng(20_261_230))
 
@@ -29,22 +31,32 @@ def _result(games):
 def play_table(genomes, seats, rounds):
     """Spielt G Runden, auf Sitz s von Runde g spielt `genomes[seats[g, s]]`.
 
+    Beim Wert RULE_BOT spielt dort der Regelbot, mit denselben Zügen wie `rule_bot`.
     Rückgabe: dict mit `score`, `raw`, `turns`, je (G, 3), und `finisher` (G,).
     """
-    net = FastNet(genomes)
     seats = np.asarray(seats)
+    net = FastNet(genomes) if (seats != RULE_BOT).any() else None
 
-    def decide(net_scores, legal_moves, games, active, card):
+    def decide(phase, legal_moves, games, active, card):
         board = games.board(active)
-        values, visible = games.values[board], games.visible[board]
-        option_scores = net_scores(seats[board], values, visible, card,
-                                   games.pressure()[active])
-        return best_legal(option_scores, legal_moves(visible))
+        bots, values, visible = seats[board], games.values[board], games.visible[board]
+        legal = legal_moves(visible)
+        choice = np.zeros(len(active), dtype=np.int64)
+        n = np.flatnonzero(bots != RULE_BOT)
+        if len(n):
+            net_scores = net.draw_scores if phase == "draw" else net.play_scores
+            choice[n] = best_legal(net_scores(bots[n], values[n], visible[n], card[n],
+                                              games.pressure()[active[n]]), legal[n])
+        r = np.flatnonzero(bots == RULE_BOT)
+        if len(r):
+            rule_scores = rule_draw_scores if phase == "draw" else rule_play_scores
+            choice[r] = best_legal(rule_scores(values[r], visible[r], card[r]), legal[r])
+        return choice
 
     games = TableGames(rounds)
     play_to_end(games,
-                lambda g, a: decide(net.draw_scores, legal_draw, g, a, g.discard[a]),
-                lambda g, a: decide(net.play_scores, legal_play, g, a, g.drawn[a]))
+                lambda g, a: decide("draw", legal_draw, g, a, g.discard[a]),
+                lambda g, a: decide("play", legal_play, g, a, g.drawn[a]))
     return _result(games)
 
 
@@ -88,7 +100,8 @@ def play_table_simple(choosers, rounds, record=False):
 def evaluate_against(genomes, pool, opponents, rounds):
     """Jeder Kandidat spielt dieselben R Runden gegen dieselben Gegner.
 
-    pool (P, 2593): mögliche Gegner, opponents (R, 2): Index im Pool.
+    pool (P, 2593): mögliche Gegner, opponents (R, 2): Index im Pool
+    oder RULE_BOT.
     In Runde r sitzt der Kandidat auf Sitz r % 3, `opponents[r, 0]` direkt nach ihm,
     `opponents[r, 1]` danach. Rückgabe für den Kandidaten, je (B, R): `score`, `raw`,
     `won` (Gleichstand anteilig), `finished`, `stalemate`, `turns`.
@@ -98,7 +111,9 @@ def evaluate_against(genomes, pool, opponents, rounds):
     seats = np.zeros((b, r, PLAYERS), dtype=np.int64)
     seats[:, table, own_seat] = np.arange(b)[:, None]
     for i in range(PLAYERS - 1):
-        seats[:, table, (own_seat + 1 + i) % PLAYERS] = b + np.asarray(opponents)[:, i]
+        opponent = np.asarray(opponents)[:, i]
+        seats[:, table, (own_seat + 1 + i) % PLAYERS] = np.where(opponent == RULE_BOT, RULE_BOT,
+                                                                 b + opponent)
     all_rounds = TableRounds(np.tile(rounds.decks, (b, 1)), np.tile(rounds.open_slots, (b, 1, 1)))
     result = play_table(np.concatenate([genomes, pool]), seats.reshape(-1, PLAYERS), all_rounds)
 

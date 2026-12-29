@@ -85,3 +85,9 @@ Weitere Angaben über die Gegner bekommt das Netz nicht.
 - Start: Population aus dem Solo-Bot (eine unveränderte Kopie, 99 mutierte). 300 Runden pro Generation, Mutationsstärke 0,015, ab der zweiten Generation 0,05 für die Gewichte der beiden Druck-Eingaben. Sonst wie beim Solotraining.
 - Gegner kommen aus einem Pool: aktuelle Elite, alle 20 Generationen ein eingefrorener bester Bot (höchstens 10, die jüngsten) und der Solo-Bot. Pro Generation für alle Kandidaten dieselben.
 - Validierung auf eigenen festen Runden gegen feste Gegner (zwei Solo-Bots). Testrunden (`TABLE_TEST_ROUNDS`, 1.000 feste Runden) nie zur Auswahl.
+
+## Schnelle Gegner (Stufe 3)
+- `RULE_BOT = -1` (in `tisch_fitness.py`): Steht dieser Wert in `seats` oder `opponents`, spielt dort der Regelbot statt eines Netzes. Er macht exakt dieselben Züge wie `rule_bot` aus `bots.py`, nur ohne den Umweg über die Eingabematrix.
+- `tisch_evolution.py --regelbots P`: Jeder Gegnerplatz ist mit Wahrscheinlichkeit P ein Regelbot, sonst wie bisher ein Bot aus dem Pool. Für alle Kandidaten dieselben. Bei P = 0 bleibt das Training genau wie bisher.
+- `--start` nimmt Solo- und Tisch-Bots. Der Solo-Bot bleibt immer im Pool, auch wenn das Training mit einem anderen Bot beginnt.
+- Validierung: Mittel der Fitness aus drei gleich großen Teilen der festen Validierungsrunden, gegen zwei Solo-Bots, gegen zwei Regelbots und gegen einen von jedem (Platz des Regelbots abwechselnd). Bei P = 0 wie bisher nur gegen zwei Solo-Bots.
