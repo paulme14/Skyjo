@@ -1,7 +1,6 @@
 # Skyjo-Bot: Plan für den Neuanfang
 
-Stand: 29.12.2026. Besprochen mit Paul, noch nicht umgesetzt.
-**Mit der Umsetzung erst beginnen, wenn Paul das Startsignal gibt.**
+Stand: 29.12.2026. Von Paul freigegeben und umgesetzt, Ergebnisse unten.
 
 ## Ziel der ersten Version
 
@@ -75,17 +74,33 @@ Netzscores als 100 × 100 × 13, Maske, argmax         =  ein Zug pro Spiel (100
 
 ## Aktueller Stand
 
-- Entwurf `encoding.py` mit `test_encoding.py`, rechnet schon für viele Spiele gleichzeitig.
-- Im Entwurf fehlen noch die Spaltensumme und die Skalierung (bisher 18 statt 19 Zahlen pro Spalte).
-- Engine, Netz und Training gibt es noch nicht.
-- Branch `claude/project-thread-fd0pis` liegt nur lokal. Der Push wurde abgelehnt, weil Claude der Zugriff auf `paulme14/Skyjo` fehlt. Kopie der Dateien: `/mnt/project-files/neustart/`.
-- Bekannter Fehler im alten Code: `reset()` setzt `round_finished`, `finisher_id` und `turns_left` nicht zurück. Alte One-Hot-Ergebnisse sind deshalb kein brauchbarer Vergleich.
+Encoding, Engine, Netz, Fitness, Vergleichsbots und Evolution sind gebaut und getestet (`SCHNITTSTELLEN.md`).
+
+**Ziel von Paul:** In höchstens 25 Zügen alle Karten aufgedeckt und unter 20 Punkte.
+Gemessen auf 1.000 festen Testrunden, Netze nach 400 Generationen, Mittel über 3 Startwerte:
+
+| Bot | Punkte | alles aufgedeckt | Ziel erreicht |
+|---|---|---|---|
+| Zufallsbot | 83,3 | 29 % | 0 % |
+| Regelbot | 15,3 | 100 % | 70,5 % |
+| Netz, Fitness wie geplant | 7,2 | 65 % | 64 % |
+
+Der Bot hält oft eine Karte verdeckt, um weiter tauschen zu können, und verpasst dann den letzten Zug.
+Er sieht die Zugnummer nicht, und die Fitness belohnt das Aufdecken nicht.
+
+Nur gemessen, nicht beschlossen:
+
+| Variante | Punkte | Ziel erreicht |
+|---|---|---|
+| Fristregel: aufdecken, sobald so viele Karten verdeckt sind wie Züge übrig | 7,4 | 93 % |
+| 20 Strafpunkte in der Fitness, wenn etwas verdeckt bleibt | 8,4 | 87 % |
+
+Bester Bot mit der geplanten Fitness: `bots_trainiert/offiziell.npz`.
 
 ## Nächste Schritte
 
-1. Paul gibt das Startsignal.
-2. Encoding ergänzen, dann parallele Engine, Netz und Evolution in NumPy bauen und testen.
-3. Zeit pro Generation messen, trainieren, mit Zufalls- und Regelbot vergleichen.
+1. Paul entscheidet zwischen Fristregel, Strafpunkten oder unverändertem Bot.
+2. Danach die gewählte Variante fest übernehmen.
 
 ## Später
 

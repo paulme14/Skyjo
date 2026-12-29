@@ -1,90 +1,108 @@
-"""Einfaches Skyjo-Encoding: nur die eigenen 12 Karten, spaltenweise gezählt.
+"""Encoding: das eigene Spielfeld NACH einem möglichen Zug als 77 Zahlen.
 
-Jede mögliche Aktion wird als das eigene Board dargestellt, das sie hinterlässt.
-Ein Netz bewertet jedes dieser Boards mit einer Zahl, die höchste gewinnt.
-Die Karte des Zuges (Ablage oder Hand) ist kein eigener Eingang, sie steckt im
-Board nach dem Tausch.
+Für jeden möglichen Zug gibt es eine Zeile. Das Netz bewertet jede Zeile mit
+einer Zahl, gespielt wird der Zug mit der höchsten.
 
-Ein Board sind 4 Spalten mit je 18 Zahlen:
-     0-14  wie oft liegt der Wert -2..12 offen in der Spalte (0 bis 3)
-       15  Anzahl verdeckter Karten
-       16  Anzahl Karten, die diese Aktion aufdeckt (Wert noch unbekannt)
-       17  Anzahl entfernter Karten
+Pro Spalte 19 Zahlen (4 Spalten = 76):
+     0-14  wie oft liegt der Wert -2..12 offen       (geteilt durch 3)
+       15  Anzahl verdeckter Karten                  (geteilt durch 3)
+       16  Anzahl entfernter Karten                  (geteilt durch 3)
+       17  Karte wird durch diesen Zug aufgedeckt, Wert noch unbekannt (0 oder 1)
+       18  Summe der offenen Karten                  (geteilt durch 36)
+Zahl 76: "unbekannte Karte", 1 beim Ziehen vom Stapel, sonst 0.
 
-Bewusst nicht enthalten: Gegner, letzte Runde, bereits gesehene Karten.
-
-Alle Funktionen arbeiten auf N Spielen gleichzeitig. Slots wie in der Engine:
-Spalte c besteht aus den Slots c, c+4, c+8. Sichtbarkeit: 0 = verdeckt,
-1 = offen, 2 = entfernt.
+Spalte c besteht aus den Slots c, c+4, c+8.
+Sichtbarkeit: 0 = verdeckt, 1 = offen, 2 = entfernt.
+Alle Funktionen arbeiten auf G Spielen gleichzeitig.
 """
 import numpy as np
 
 NUM_COLS = 4
 NUM_SLOTS = 12
-HIDDEN, REVEALING, REMOVED = 15, 16, 17
-COL_DIM = 18
+HIDDEN, REMOVED, REVEALING, SUM = 15, 16, 17, 18
+COL_DIM = 19
+UNKNOWN_CARD = NUM_COLS * COL_DIM       # Index 76
+INPUT_DIM = UNKNOWN_CARD + 1            # 77
 
-DRAW_DECK = 12      # Option in encode_draw: vom Deck ziehen (0-11: Ablage in Slot 0-11)
+DRAW_DECK = 12      # Option 12 in encode_draw: vom Stapel ziehen
+SLOTS = np.arange(NUM_SLOTS)
+SLOT_COL = SLOTS % NUM_COLS             # Spalte jedes Slots
 
 
-def encode_board(values, visible):
-    """(N, 12) Werte und Sichtbarkeit -> (N, 4, 18) Zählungen."""
+def card_kind(values, visible):
+    """Art jeder Karte: 0-14 = offener Wert -2..12, HIDDEN oder REMOVED.
+
+    Hier wird der Wert verdeckter Karten verworfen, das Netz sieht ihn nie.
+    """
     values, visible = np.asarray(values), np.asarray(visible)
-    # Verdeckte Werte werden hier verworfen, das Netz bekommt sie nie zu sehen.
-    kind = np.where(visible == 1, values + 2, np.where(visible == 0, HIDDEN, REMOVED))
-    one_hot = np.eye(COL_DIM, dtype=np.float32)[kind.astype(np.int64)]
-    return one_hot.reshape(-1, 3, NUM_COLS, COL_DIM).sum(axis=1)
+    return np.where(visible == 1, values + 2,
+                    np.where(visible == 0, HIDDEN, REMOVED)).astype(np.int64)
 
 
-def _encode_swaps(values, visible, card):
-    """Board nach dem Tausch von `card` in jeden Slot: (N, 12, 4, 18)."""
-    n = len(values)
-    new_values = np.repeat(np.asarray(values)[:, None], NUM_SLOTS, axis=1)
-    new_visible = np.repeat(np.asarray(visible)[:, None], NUM_SLOTS, axis=1)
-    slots = np.arange(NUM_SLOTS)
-    new_values[:, slots, slots] = np.asarray(card)[:, None]
-    new_visible[:, slots, slots] = 1
-    boards = encode_board(new_values.reshape(-1, NUM_SLOTS),
-                          new_visible.reshape(-1, NUM_SLOTS))
-    # Drei gleiche offene Karten: Die Spalte wird entfernt.
+def _count(kind):
+    """Kartenarten (N, 12) -> Zählungen (N, 4, 19), noch ohne Summe und Skalierung.
+
+    Drei gleiche offene Karten werden wie im Spiel sofort entfernt.
+    """
+    one_hot = np.eye(COL_DIM, dtype=np.float32)[kind]
+    boards = one_hot.reshape(-1, 3, NUM_COLS, COL_DIM).sum(axis=1)
     triple = (boards[..., :HIDDEN] == 3).any(axis=-1)
     boards[triple] = 0
     boards[triple, REMOVED] = 3
-    return boards.reshape(n, NUM_SLOTS, NUM_COLS, COL_DIM)
+    return boards
+
+
+def _swap_boards(kind, card):
+    """Zählungen nach dem Tausch von `card` in jeden Slot: (G, 12, 4, 19)."""
+    after = np.repeat(kind[:, None], NUM_SLOTS, axis=1)
+    after[:, SLOTS, SLOTS] = np.asarray(card).astype(np.int64)[:, None] + 2
+    return _count(after.reshape(-1, NUM_SLOTS)).reshape(-1, NUM_SLOTS, NUM_COLS, COL_DIM)
+
+
+def _finish(boards, legal):
+    """Summe ergänzen, skalieren, flach machen. Verbotene Züge werden zu Nullen."""
+    g, options = boards.shape[:2]
+    boards[..., SUM] = boards[..., :HIDDEN] @ np.arange(-2, 13, dtype=np.float32) / 36
+    boards[..., :REVEALING] /= 3
+    X = np.zeros((g, options, INPUT_DIM), dtype=np.float32)
+    X[..., :UNKNOWN_CARD] = boards.reshape(g, options, UNKNOWN_CARD)
+    X[~legal] = 0
+    return X, legal
+
+
+def legal_draw(visible):
+    """(G, 13): Tauschen geht auf jeden nicht entfernten Slot, Ziehen immer."""
+    return np.concatenate([visible != 2, np.ones((len(visible), 1), dtype=bool)], axis=1)
+
+
+def legal_play(visible):
+    """(G, 24): Tauschen auf nicht entfernte, Aufdecken nur auf verdeckte Slots."""
+    return np.concatenate([visible != 2, visible == 0], axis=1)
 
 
 def encode_draw(values, visible, discard_card):
-    """Phase 1, 13 Optionen: Ablagekarte in Slot 0-11 legen oder vom Deck ziehen.
+    """Entscheidung 1: Ablagekarte auf Slot 0-11 legen oder (12) vom Stapel ziehen.
 
-    Rückgabe: boards (N, 13, 4, 18), unknown_card (N, 13), legal (N, 13).
-    Beim Ziehen vom Deck bleibt das Board gleich und unknown_card ist 1.
-    Gewinnt eine Option 0-11, lautet die Engine-Aktion 0 (Ablage), sonst 1 (Deck).
+    Rückgabe: X (G, 13, 77), legal (G, 13).
     """
     visible = np.asarray(visible)
-    n = len(visible)
-    boards = np.concatenate([_encode_swaps(values, visible, discard_card),
-                             encode_board(values, visible)[:, None]], axis=1)
-    unknown_card = np.zeros((n, 13), dtype=np.float32)
-    unknown_card[:, DRAW_DECK] = 1
-    legal = np.concatenate([visible != 2, np.ones((n, 1), dtype=bool)], axis=1)
-    return boards, unknown_card, legal
+    kind = card_kind(values, visible)
+    boards = np.concatenate([_swap_boards(kind, discard_card), _count(kind)[:, None]], axis=1)
+    X, legal = _finish(boards, legal_draw(visible))
+    X[:, DRAW_DECK, UNKNOWN_CARD] = 1
+    return X, legal
 
 
-def encode_play(values, visible, held_card, from_deck):
-    """Phase 2, 24 Optionen mit derselben Nummerierung wie in der Engine.
+def encode_play(values, visible, drawn_card):
+    """Entscheidung 2, nur nach dem Ziehen.
 
-    0-11: Handkarte in Slot tauschen. 12-23: Handkarte abwerfen, Slot aufdecken.
-    Rückgabe: boards (N, 24, 4, 18), unknown_card (N, 24), legal (N, 24).
-    unknown_card ist hier immer 0, damit beide Phasen dasselbe Netz nutzen können.
+    0-11: gezogene Karte auf Slot legen. 12-23: abwerfen und Slot 0-11 aufdecken.
+    Rückgabe: X (G, 24, 77), legal (G, 24).
     """
     visible = np.asarray(visible)
-    n = len(visible)
-    reveals = np.repeat(encode_board(values, visible)[:, None], NUM_SLOTS, axis=1)
-    slots = np.arange(NUM_SLOTS)
-    reveals[:, slots, slots % NUM_COLS, HIDDEN] -= 1
-    reveals[:, slots, slots % NUM_COLS, REVEALING] += 1
-    can_reveal = (visible == 0) & np.asarray(from_deck, dtype=bool)[:, None]
-    reveals[~can_reveal] = 0        # nicht erlaubt, Inhalt ohne Bedeutung
-    boards = np.concatenate([_encode_swaps(values, visible, held_card), reveals], axis=1)
-    legal = np.concatenate([visible != 2, can_reveal], axis=1)
-    return boards, np.zeros((n, 24), dtype=np.float32), legal
+    kind = card_kind(values, visible)
+    reveals = np.repeat(_count(kind)[:, None], NUM_SLOTS, axis=1)
+    reveals[:, SLOTS, SLOT_COL, HIDDEN] -= 1
+    reveals[:, SLOTS, SLOT_COL, REVEALING] = 1
+    boards = np.concatenate([_swap_boards(kind, drawn_card), reveals], axis=1)
+    return _finish(boards, legal_play(visible))
