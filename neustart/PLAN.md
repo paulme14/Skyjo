@@ -113,9 +113,24 @@ Ein Bot gegen zwei Solo-Bots, 9.000 bis 9.999 frische Runden:
 - Gegen den schnellen Regelbot (13 bis 14 Züge) ist er kaum besser als der Solo-Bot.
 - Eine 80. Zahl (offene Punktsumme des besseren Gegners) brachte bei drei Startwerten keinen messbaren Vorteil.
 
+## Schnelle Gegner (Stufe 3)
+
+Im Training war jeder Gegnerplatz zur Hälfte mit dem schnellen Regelbot besetzt (`--regelbots 0.5`, Start mit `tisch_bot.npz`, 70 Generationen, je 3 Startwerte).
+Punkte auf 6.000 frischen Runden, Standardfehler etwa 0,15:
+
+| Gegner | Solo-Bot | `tisch_bot.npz` | `tisch_bot_schnell.npz` |
+|---|---|---|---|
+| zwei Regelbots | 20,6 | 20,8 | **20,2** |
+| zwei Solo-Bots | 16,3 | 15,5 | 15,3 |
+| zwei Kopien von sich | 16,3 | **13,9** | 14,9 |
+
+- Im Mittel über 3 Startwerte: 0,58 ± 0,07 Punkte weniger gegen Regelbots, ohne Regelbots im Training kein Gewinn. Das gilt auch gegen schnelle Bots, die im Training nicht vorkamen.
+- Auf die 78. Zahl (verdeckte Karten des schnellsten Gegners) reagiert nur einer von drei Bots messbar. Meist spielt der Bot insgesamt zügiger, statt auf den Gegner zu achten.
+- Vermuteter Grund: Die Zahl ist für alle Züge einer Entscheidung gleich und verschiebt deshalb erst einmal alle Netzscores gemeinsam.
+
 ## Nächste Schritte
 
-Noch offen, mit Paul zu besprechen. Vorschlag: schnellere Gegner in den Trainings-Pool, damit sich das Reagieren auf fast fertige Gegner lohnt.
+Noch offen, mit Paul zu besprechen. Vorschlag: statt der 78. Zahl den Rückstand eingeben, also wie viele verdeckte Karten der Bot nach dem Zug mehr hat als der schnellste Gegner (mindestens 0). Diese Zahl unterscheidet sich von Zug zu Zug.
 
 ## Später
 

@@ -73,7 +73,7 @@ def train(generations, seed, out, workers=1):
     rng = np.random.default_rng(seed)
     genomes = random_genomes(POPULATION, rng)
     best, best_validation = genomes[0], -np.inf
-    out = Path(out).with_suffix(".npz")
+    out = Path(str(out).removesuffix(".npz") + ".npz")      # Punkte im Namen bleiben erhalten
     out.parent.mkdir(parents=True, exist_ok=True)
     pool = mp.Pool(workers) if workers > 1 else None
     columns = ["generation", "best_fitness", "mean_fitness", "sigma", "seconds",

@@ -108,7 +108,7 @@ def train(generations, seed, out, start=START_BOT, workers=1, rule_bots=0.0):
     noise = rng.standard_normal((POPULATION - 1, len(first)), dtype=np.float32)
     genomes = np.concatenate([first[None], first + noise * np.float32(sigma_at(0))])
     elite, frozen = first[None], []
-    out = Path(out).with_suffix(".npz")
+    out = Path(str(out).removesuffix(".npz") + ".npz")      # Punkte im Namen bleiben erhalten
     out.parent.mkdir(parents=True, exist_ok=True)
     pool = mp.Pool(workers) if workers > 1 else None
     best, best_validation = first, -np.inf
