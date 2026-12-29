@@ -74,7 +74,7 @@ def test_rule_bot_by_hand():
 
 
 def test_rule_bot_against_loops():
-    """rule_bot und der schnelle Weg gegen die Schleifenfassung, auch mit 79 Eingaben."""
+    """rule_bot und der schnelle Weg gegen die Schleifenfassung, auch mit 80 Eingaben."""
     rng = np.random.default_rng(1)
     n = 3000
     values, visible = random_boards(rng, n)
@@ -86,9 +86,9 @@ def test_rule_bot_against_loops():
         X, legal = encode(values, visible, card)
         expected = [loop_rule(values[g], visible[g], card[g], drawing) if legal[g].any() else 0
                     for g in range(n)]
-        wide = np.concatenate([X, rng.random((n, X.shape[1], 2), np.float32)], 2)
+        wide = np.concatenate([X, rng.random((n, X.shape[1], 3), np.float32)], 2)
         fast = np.where(legal, quick(values, visible, card), -np.inf).argmax(1)
-        for name, got in (("rule_bot", rule_bot(X, legal)), ("79 Eingaben", rule_bot(wide, legal)),
+        for name, got in (("rule_bot", rule_bot(X, legal)), ("80 Eingaben", rule_bot(wide, legal)),
                           ("schneller Weg", fast)):
             wrong = np.flatnonzero(got != expected)
             assert not len(wrong), (name, len(wrong), values[wrong[0]], visible[wrong[0]],
@@ -240,7 +240,8 @@ def test_share_of_rule_bots():
             if p < 1 and generation > 5:        # die übrigen Plätze nutzen den ganzen Pool
                 assert set(opponents[opponents >= 0].tolist()) == set(range(len(pool)))
             assert not {d.tobytes() for d in rounds.decks} & (test | validation)
-        first = table_bot if start == TABLE_BOT else solo
+        first = (table_bot if start == TABLE_BOT else solo).copy()
+        first[77 * 32:78 * 32] = 0          # Standard --druck rueckstand: 78. Eingabe ungenutzt
         assert (runs[0][1] == first).all(1).sum() == 1
         assert {g.tobytes() for g in runs[0][2]} == {solo.tobytes(), first.tobytes()}
     assert (solo != table_bot).any()
@@ -249,7 +250,7 @@ def test_share_of_rule_bots():
 def test_command_line():
     seen = []
 
-    def spy(generations, seed, out, start, workers, rule_bots):
+    def spy(generations, seed, out, start, workers, rule_bots, druck):
         seen.append((generations, seed, str(start), rule_bots))
     old = sys.argv
     try:
@@ -351,12 +352,15 @@ assert evo.__file__.startswith(sys.argv[1]), evo.__file__
 cut = lambda x: TableRounds(x.decks[:60], x.open_slots[:60])
 evo.TABLE_VALIDATION_ROUNDS, evo.TABLE_TEST_ROUNDS = cut(evo.TABLE_VALIDATION_ROUNDS), cut(evo.TABLE_TEST_ROUNDS)
 evo.ROUNDS, evo.CHECK_EVERY, evo.FREEZE_EVERY = 30, 1, 2
-evo.train(5, 4, sys.argv[2])
+options = {"druck": "gegner"} if hasattr(evo, "trained_weights") else {}
+evo.train(5, 4, sys.argv[2], **options)
 """
 
 
 def test_zero_is_the_old_training():
-    """P = 0 gegen den Stand vor der Änderung: gleiche Bots und gleicher Verlauf."""
+    """P = 0 gegen den Stand vor der Änderung: gleiche Bots und gleicher Verlauf.
+
+    Der alte Stand kennt nur `--druck gegner` und Genome ohne Rückstand (2593)."""
     with tempfile.TemporaryDirectory() as folder:
         folder = Path(folder).resolve()
         archive = subprocess.run(["git", "-C", str(HERE.parent), "archive", BEFORE, "neustart"],
@@ -377,7 +381,9 @@ def test_zero_is_the_old_training():
     assert len(old) == len(new) == 5
     for a, b in zip(old, new):
         assert all(b[k] == v for k, v in a.items() if k != "seconds"), (a, b)
-    assert all((bests[0][k] == bests[1][k]).all() for k in bests[0])
+    assert bests[0]["genome"].shape == (2593,)
+    bests[0]["genome"] = np.insert(bests[0]["genome"], [79 * 32] * 32, 0)
+    assert all(np.array_equal(bests[0][k], bests[1][k]) for k in bests[0])
 
 
 if __name__ == "__main__":

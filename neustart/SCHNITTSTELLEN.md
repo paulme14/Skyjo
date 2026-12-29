@@ -91,3 +91,13 @@ Weitere Angaben über die Gegner bekommt das Netz nicht.
 - `tisch_evolution.py --regelbots P`: Jeder Gegnerplatz ist mit Wahrscheinlichkeit P ein Regelbot, sonst wie bisher ein Bot aus dem Pool. Für alle Kandidaten dieselben. Bei P = 0 bleibt das Training genau wie bisher.
 - `--start` nimmt Solo- und Tisch-Bots. Der Solo-Bot bleibt immer im Pool, auch wenn das Training mit einem anderen Bot beginnt.
 - Validierung: Mittel der Fitness aus drei gleich großen Teilen der festen Validierungsrunden, gegen zwei Solo-Bots, gegen zwei Regelbots und gegen einen von jedem (Platz des Regelbots abwechselnd). Bei P = 0 wie bisher nur gegen zwei Solo-Bots.
+
+## Rückstand (Stufe 4)
+Neue Tisch-Bots sehen statt der 78. Zahl (verdeckte Karten des schnellsten Gegners) den **Rückstand**:
+`max(0, eigene verdeckte Karten nach diesem Zug − kleinste Zahl verdeckter Karten bei einem Gegner) ÷ 12`.
+Er wird für jede Zeile einzeln berechnet. Eine Karte, die der Zug gerade aufdeckt, zählt nicht mehr als verdeckt. Bei „vom Stapel ziehen“ bleibt das eigene Board gleich, also auch die Zahl der verdeckten Karten.
+
+- Damit alte und neue Bots an einem Tisch spielen können, hat die Eingabematrix am Tisch 80 Spalten: 78 schnellster Gegner, 79 letzte Runde, 80 Rückstand. Ein Bot nutzt entweder die 78. oder die 80. Spalte, die Gewichte der anderen sind 0. Genutzt werden also 79 Eingaben.
+- `GENOME_DIM_TISCH = 2625`. `add_pressure` füllt Solo-Bots (2529) und bisherige Tisch-Bots (2593) mit Nullen auf. Sie spielen danach exakt wie vorher, die gespeicherten Dateien bleiben gültig.
+- `tisch_evolution.py --druck gegner|rueckstand` (Standard `rueckstand`): Die Gewichte der nicht genutzten Spalte werden zu Beginn auf 0 gesetzt und nie mutiert. `--druck gegner` trainiert mit gleichem Seed genau wie bisher (gleiche Zufallszahlen, gleiche Bots).
+- Gegner im Pool behalten ihre eigene Eingabe.

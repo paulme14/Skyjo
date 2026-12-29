@@ -9,6 +9,10 @@ Jede Runde lost zwei Gegner aus, für alle Kandidaten dieselben.
 Mit `--regelbots 0.3` ist jeder Gegnerplatz mit 30 % Wahrscheinlichkeit ein Regelbot.
 Er beendet früh, so lernt der Bot, auf fast fertige Gegner zu reagieren.
 
+Mit `--druck` wählt man, wie der Bot die Gegner sieht: `rueckstand` (Standard, wie viele
+Karten er nach dem Zug noch hinter dem schnellsten Gegner liegt) oder `gegner` (nur
+dessen verdeckte Karten). Die Gewichte der anderen Eingabe sind 0 und bleiben es.
+
 Der beste Bot wird auf festen Validierungsrunden gegen feste Gegner bestimmt: zwei
 Solo-Bots, mit Regelbots im Training je zu einem Drittel gegen zwei Solo-Bots, zwei
 Regelbots und einen von jedem.
@@ -33,7 +37,7 @@ import numpy as np
 
 from evolution import (CHECK_EVERY, CHUNKS, ELITE, POPULATION, evaluate_parallel,
                        next_generation)
-from net import GENOME_DIM_TISCH, HIDDEN_DIM, INPUT_DIM, PRESSURE_DIM
+from net import BACKLOG, FASTEST, GENOME_DIM_TISCH, HIDDEN_DIM, INPUT_DIM, LAST_ROUND
 from tisch_engine import TableRounds, make_table_rounds
 from tisch_fitness import (RULE_BOT, TABLE_TEST_ROUNDS, evaluate_against, fitness,
                            load_table_bot)
@@ -52,21 +56,39 @@ TABLE_VALIDATION_ROUNDS = make_table_rounds(1000, np.random.default_rng(778))
 TEST_COLUMNS = ["points", "win_rate", "stalemate", "turns", "finished", "doubled"]
 
 
+def trained_weights(druck):
+    """Index der 2593 trainierten Gewichte im Genom (2625,).
+
+    Die gewählte Druck-Eingabe steht immer an derselben Stelle, vor der letzten Runde.
+    So bekommen alle übrigen Gewichte bei beiden Varianten dieselben Zufallszahlen.
+    """
+    inputs = [*range(INPUT_DIM), {"gegner": FASTEST, "rueckstand": BACKLOG}[druck], LAST_ROUND]
+    blocks = np.arange(GENOME_DIM_TISCH)[:(BACKLOG + 1) * HIDDEN_DIM].reshape(-1, HIDDEN_DIM)
+    return np.concatenate([blocks[inputs].ravel(), np.arange(blocks.size, GENOME_DIM_TISCH)])
+
+
+def expand(weights, index):
+    """Trainierte Gewichte (B, 2593) -> vollständige Genome (B, 2625), der Rest ist 0."""
+    genomes = np.zeros((len(weights), GENOME_DIM_TISCH), dtype=np.float32)
+    genomes[:, index] = weights
+    return genomes
+
+
 def sigma_at(generation):
     """Mutationsstärke in dieser Generation, ohne die Druck-Eingaben."""
     return SIGMA_START * max(SIGMA_FLOOR, SIGMA_DECAY ** generation)
 
 
 def sigma_per_weight(sigma):
-    """Mutationsstärke je Gewicht (2593,): bei den Druck-Eingaben entsprechend größer."""
-    sigmas = np.full(GENOME_DIM_TISCH, sigma, dtype=np.float32)
+    """Mutationsstärke je trainiertem Gewicht (2593,), bei den Druck-Eingaben größer."""
+    sigmas = np.full(GENOME_DIM_TISCH - HIDDEN_DIM, sigma, dtype=np.float32)
     first = INPUT_DIM * HIDDEN_DIM
-    sigmas[first:first + PRESSURE_DIM * HIDDEN_DIM] *= SIGMA_PRESSURE / SIGMA_START
+    sigmas[first:first + 2 * HIDDEN_DIM] *= SIGMA_PRESSURE / SIGMA_START
     return sigmas
 
 
 def evaluate_against_two(pool, genomes, opponent, rounds, opponents=None):
-    """Alle Kandidaten gegen zwei Kopien von `opponent` (2593,).
+    """Alle Kandidaten gegen zwei Kopien von `opponent` (2625,).
 
     `opponents (R, 2)` ändert das: 0 steht für `opponent`, RULE_BOT für den Regelbot.
     """
@@ -98,15 +120,19 @@ def summary(result, prefix):
     return {f"{prefix}_{name}": round(float(v.mean()), 3) for name, v in zip(TEST_COLUMNS, values)}
 
 
-def train(generations, seed, out, start=START_BOT, workers=1, rule_bots=0.0):
+def train(generations, seed, out, start=START_BOT, workers=1, rule_bots=0.0,
+          druck="rueckstand"):
     """Trainiert und speichert den besten Bot und den Verlauf. Gibt sein Genom zurück.
 
     rule_bots: Wahrscheinlichkeit, dass ein Gegnerplatz ein Regelbot ist.
+    druck: "rueckstand" oder "gegner", siehe oben.
     """
     rng = np.random.default_rng(seed)
-    solo, first = load_table_bot(SOLO_BOT), load_table_bot(start)
+    index = trained_weights(druck)
+    solo, first = load_table_bot(SOLO_BOT), load_table_bot(start)[index]
     noise = rng.standard_normal((POPULATION - 1, len(first)), dtype=np.float32)
-    genomes = np.concatenate([first[None], first + noise * np.float32(sigma_at(0))])
+    weights = np.concatenate([first[None], first + noise * np.float32(sigma_at(0))])
+    first = expand(first[None], index)[0]       # Startbot ohne die nicht genutzte Eingabe
     elite, frozen = first[None], []
     out = Path(str(out).removesuffix(".npz") + ".npz")      # Punkte im Namen bleiben erhalten
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -121,6 +147,7 @@ def train(generations, seed, out, start=START_BOT, workers=1, rule_bots=0.0):
             for generation in range(generations):
                 start_time = time.perf_counter()
                 sigma = sigma_at(generation)
+                genomes = expand(weights, index)
                 rivals = np.concatenate([solo[None], *(f[None] for f in frozen), elite])
                 opponents = rng.integers(len(rivals), size=(ROUNDS, 2))
                 if rule_bots > 0:
@@ -131,7 +158,7 @@ def train(generations, seed, out, start=START_BOT, workers=1, rule_bots=0.0):
                 elite = genomes[np.argsort(-fit, kind="stable")[:ELITE]]
                 if (generation + 1) % FREEZE_EVERY == 0:
                     frozen = [*frozen, elite[0]][-MAX_FROZEN:]
-                genomes = next_generation(genomes, fit, sigma_per_weight(sigma), rng)
+                weights = next_generation(weights, fit, sigma_per_weight(sigma), rng)
                 row = {"generation": generation, "best_fitness": round(fit.max(), 2),
                        "mean_fitness": round(fit.mean(), 2), "sigma": round(sigma, 4),
                        "seconds": round(time.perf_counter() - start_time, 3)}
@@ -167,11 +194,14 @@ def main():
     parser.add_argument("--start", default=START_BOT, help="Solo- oder Tisch-Bot, mit dem das Training beginnt")
     parser.add_argument("--regelbots", type=float, default=0.0, metavar="P",
                         help="Wahrscheinlichkeit, dass ein Gegnerplatz ein Regelbot ist (0 bis 1)")
+    parser.add_argument("--druck", choices=["gegner", "rueckstand"], default="rueckstand",
+                        help="womit der Bot die Gegner sieht")
     parser.add_argument("--workers", type=int, default=min(CHUNKS, os.cpu_count() or 1))
     args = parser.parse_args()
     if not 0 <= args.regelbots <= 1:
         parser.error("--regelbots muss zwischen 0 und 1 liegen")
-    train(args.generations, args.seed, args.out, args.start, args.workers, args.regelbots)
+    train(args.generations, args.seed, args.out, args.start, args.workers, args.regelbots,
+          args.druck)
 
 
 if __name__ == "__main__":

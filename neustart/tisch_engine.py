@@ -51,6 +51,8 @@ class TableGames(Games):
     def pressure(self):
         """(G, 2) aus Sicht des Spielers am Zug, alles was er über die Gegner weiß.
 
+        Die 80. Eingabe, der Rückstand, entsteht daraus je Zug (`backlog` in net.py).
+
         0: kleinste Zahl verdeckter Karten bei einem Gegner / 12
         1: 1, wenn die letzte Runde läuft, sonst 0
         """

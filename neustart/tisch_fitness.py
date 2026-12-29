@@ -8,7 +8,7 @@ import numpy as np
 from bots import rule_draw_scores, rule_play_scores
 from encoding import encode_draw, encode_play, legal_draw, legal_play
 from fitness import play_to_end
-from net import GENOME_DIM, FastNet, add_pressure, best_legal
+from net import FastNet, add_pressure, backlog, best_legal
 from tisch_engine import NOBODY, PLAYERS, TableGames, TableRounds, make_table_rounds
 
 STALEMATE_PENALTY = 20
@@ -18,9 +18,15 @@ TABLE_TEST_ROUNDS = make_table_rounds(1000, np.random.default_rng(20_261_230))
 
 
 def load_table_bot(path):
-    """Lädt ein Genom (2593,). Ein Solo-Bot bekommt die neuen Gewichte mit 0 dazu."""
-    genome = np.load(path)["genome"]
-    return add_pressure(genome[None])[0] if len(genome) == GENOME_DIM else genome
+    """Lädt ein Genom (2625,). Solo- und ältere Tisch-Bots werden mit 0 aufgefüllt."""
+    return add_pressure(np.load(path)["genome"][None])[0]
+
+
+def add_table_inputs(X, visible, pressure):
+    """X (G, Züge, 77) -> (G, Züge, 80): schnellster Gegner, letzte Runde, Rückstand."""
+    same_for_all = np.repeat(pressure[:, None], X.shape[1], axis=1)
+    return np.concatenate([X, same_for_all, backlog(visible, pressure, X.shape[1])[..., None]],
+                          axis=2)
 
 
 def _result(games):
@@ -63,7 +69,7 @@ def play_table(genomes, seats, rounds):
 def play_table_simple(choosers, rounds, record=False):
     """Wie `play_table`, aber mit drei Funktionen `choose(X, legal)`, eine je Sitz.
 
-    X hat 79 Eingaben: die 77 vom Solospiel und die zwei Zahlen aus `pressure()`.
+    X hat 80 Eingaben: die 77 vom Solospiel und die drei aus `add_table_inputs`.
     Mit `record=True` zusätzlich `history`, eine Liste aller Entscheidungen.
     """
     history = []
@@ -78,8 +84,7 @@ def play_table_simple(choosers, rounds, record=False):
             values, visible = games.values[g, seat], games.visible[g, seat]
             pressure = games.pressure()[g]
             X, legal = encode(values, visible, card[mine])
-            extra = np.repeat(pressure[:, None], X.shape[1], axis=1)
-            choice[mine] = choose(np.concatenate([X, extra], axis=2), legal)
+            choice[mine] = choose(add_table_inputs(X, visible, pressure), legal)
             if record:
                 history.append({"phase": phase, "games": g, "player": seat,
                                 "turn": games.turns[g, seat], "values": values,
@@ -100,7 +105,7 @@ def play_table_simple(choosers, rounds, record=False):
 def evaluate_against(genomes, pool, opponents, rounds):
     """Jeder Kandidat spielt dieselben R Runden gegen dieselben Gegner.
 
-    pool (P, 2593): mögliche Gegner, opponents (R, 2): Index im Pool
+    pool (P, 2625): mögliche Gegner, opponents (R, 2): Index im Pool
     oder RULE_BOT.
     In Runde r sitzt der Kandidat auf Sitz r % 3, `opponents[r, 0]` direkt nach ihm,
     `opponents[r, 1]` danach. Rückgabe für den Kandidaten, je (B, R): `score`, `raw`,

@@ -16,7 +16,7 @@ import tisch_evolution as evo
 import tisch_fitness as fit
 from bots import random_bot, rule_bot
 from encoding import encode_draw, encode_play
-from test_encoding import random_boards, ref_draw, ref_play
+from test_encoding import random_boards, ref_draw, ref_place, ref_play
 from test_engine import FULL_DECK, raises
 from test_training import bots
 from tisch_engine import TableGames, TableRounds, make_table_rounds
@@ -112,6 +112,18 @@ class RefTable:
     def pressure(self):
         others = [self.visible[s].count(0) for s in range(3) if s != self.player]
         return [min(others) / 12, 0.0 if self.finisher is None else 1.0]
+
+    def table_inputs(self, choice):
+        """Eingaben 78 bis 80 für einen Zug: schnellster Gegner, letzte Runde, Rückstand."""
+        me = self.player
+        seen = list(self.visible[me])
+        if choice < 12:
+            card = self.discard if self.held is None else self.held
+            _, seen = ref_place(self.values[me], seen, choice, card)
+        elif self.held is not None:
+            seen[choice - 12] = 1           # wird aufgedeckt, zählt nicht mehr als verdeckt
+        fastest = min(self.visible[s].count(0) for s in range(3) if s != me)
+        return [*self.pressure(), max(0, seen.count(0) - fastest) / 12]
 
     def raw(self):
         return [sum(v for v, s in zip(self.values[p], self.visible[p]) if s != 2) for p in range(3)]
@@ -391,7 +403,7 @@ def table_bots(n, seed):
     genomes = net.add_pressure(bots(n, seed))
     solo = fit.load_table_bot(SOLO)
     genomes[::2] = solo + rng.normal(0, 0.05, genomes[::2].shape).astype(np.float32)
-    genomes[:, 77 * 32:79 * 32] += rng.normal(0, 0.5, (n, 64)).astype(np.float32)
+    genomes[:, 77 * 32:80 * 32] += rng.normal(0, 0.5, (n, 96)).astype(np.float32)
     return genomes
 
 
@@ -400,7 +412,7 @@ def first_twin(X, legal, best):
     return ((X == X[np.arange(len(X)), best][:, None]).all(2) & legal).argmax(1)
 
 
-def chooser(genome, inputs=79):
+def chooser(genome, inputs=80):
     def choose(X, legal):
         X = X[:, :, :inputs]
         s = net.scores(genome[None], X.reshape(1, -1, inputs)).reshape(legal.shape)
@@ -408,12 +420,9 @@ def chooser(genome, inputs=79):
     return choose
 
 
-def test_inputs_against_reference():
-    """Alle 79 Eingaben jeder Entscheidung folgen allein aus eigenen offenen Karten,
-    gezeigter Karte und pressure(). Der Verlauf lässt sich in der Referenz nachspielen."""
-    rounds = make_table_rounds(40, np.random.default_rng(6))
-    genomes = table_bots(1, 6)
-    rng = np.random.default_rng(7)
+def check_inputs(choosers, rounds):
+    """Spielt mit play_table_simple und rechnet jede Zeile jeder Entscheidung mit der
+    Referenz nach. Gibt zurück, was dabei vorkam."""
     seen = []
 
     def watch(choose):
@@ -422,13 +431,13 @@ def test_inputs_against_reference():
             seen.append((X.copy(), legal.copy(), np.array(choice)))
             return choice
         return inner
-    choosers = [watch(chooser(genomes[0])), watch(lambda X, l: random_bot(X[:, :, :77], l, rng)),
-                watch(lambda X, l: rule_bot(X[:, :, :77], l))]
-    result = fit.play_table_simple(choosers, rounds, record=True)
+    result = fit.play_table_simple([watch(c) for c in choosers], rounds, record=True)
     refs = refs_for(rounds)
+    counts = dict.fromkeys(("Zeilen", "Dreier", "entfernt", "Rückstand", "letzte Runde"), 0)
     assert len(seen) == len(result["history"])
     for (X, legal, choice), step in zip(seen, result["history"]):
         draw = step["phase"] == "draw"
+        assert X.shape[2] == 80
         for i, g in enumerate(step["games"]):
             ref = refs[g]
             me = ref.player
@@ -438,11 +447,27 @@ def test_inputs_against_reference():
             assert legal[i].tolist() == ok
             for a, row in enumerate(rows):
                 if row is not None:
-                    assert np.allclose(X[i, a], np.append(row, ref.pressure()), atol=1e-6), (g, a)
+                    extra = ref.table_inputs(a)
+                    assert np.allclose(X[i, a], np.append(row, extra), atol=1e-6), (g, a, X[i, a, 77:], extra)
+                    counts["Zeilen"] += 1
+                    counts["Dreier"] += row[[16, 35, 54, 73]].sum() > ref.visible[me].count(2) / 3 + 0.5
+                    counts["entfernt"] += 2 in ref.visible[me]
+                    counts["Rückstand"] += extra[2] > 0
+                    counts["letzte Runde"] += extra[1]
             assert step["choice"][i] == choice[i]
             (ref.draw if draw else ref.play)(int(choice[i]))
     assert all(r.done for r in refs)
     assert result["score"].tolist() == [r.score() for r in refs]
+    return counts
+
+
+def test_inputs_against_reference():
+    """Alle 80 Eingaben jeder Entscheidung folgen allein aus eigenen offenen Karten, gezeigter
+    Karte und der Zahl verdeckter Karten. Der Verlauf lässt sich in der Referenz nachspielen."""
+    rng = np.random.default_rng(7)
+    choosers = [chooser(table_bots(1, 6)[0]), lambda X, l: random_bot(X[:, :, :77], l, rng),
+                lambda X, l: rule_bot(X[:, :, :77], l)]
+    check_inputs(choosers, make_table_rounds(40, np.random.default_rng(6)))
     assert "history" not in fit.play_table_simple(choosers, make_table_rounds(2, rng))
 
 
@@ -529,8 +554,8 @@ def test_net_games_against_reference():
             s = np.full(len(rows), -np.inf)
             for i, row in enumerate(rows):
                 if row is not None:
-                    h = np.append(row, ref.pressure()) @ w[:2528].reshape(79, 32) + w[2528:2560]
-                    s[i] = np.maximum(h, 0) @ w[2560:2592] + w[2592]
+                    h = np.append(row, ref.table_inputs(i)) @ w[:2560].reshape(80, 32) + w[2560:2592]
+                    s[i] = np.maximum(h, 0) @ w[2592:2624] + w[2624]
             best = int(np.flatnonzero(s >= s.max() - 1e-9 * (1 + abs(s.max())))[0])
             (ref.draw if draw else ref.play)(best)
         ends.add(ref.finisher is None)
@@ -544,9 +569,9 @@ def test_add_pressure_plays_like_solo():
     rng = np.random.default_rng(13)
     solo = np.concatenate([bots(8, 13), np.load(SOLO)["genome"][None]])
     table = net.add_pressure(solo)
-    assert solo.shape == (9, 2529) and table.shape == (9, 2593) == (9, net.GENOME_DIM_TISCH)
-    assert (table[:, :2464] == solo[:, :2464]).all() and (table[:, 2464:2528] == 0).all()
-    assert (table[:, 2528:] == solo[:, 2464:]).all()
+    assert solo.shape == (9, 2529) and table.shape == (9, 2625) == (9, net.GENOME_DIM_TISCH)
+    assert (table[:, :2464] == solo[:, :2464]).all() and (table[:, 2464:2560] == 0).all()
+    assert (table[:, 2560:] == solo[:, 2464:]).all()
     # Schneller Weg: bitgleiche Scores bei beliebigem Druck
     values, visible = random_boards(rng, 2000)
     card, who = rng.integers(-2, 13, 2000), rng.integers(0, 9, 2000)
@@ -558,11 +583,12 @@ def test_add_pressure_plays_like_solo():
             b.play_scores(who, values, visible, card, pressure)).all()
     for encode in (encode_draw, encode_play):       # einfacher Weg
         X, legal = encode(values, visible, card)
-        X79 = np.concatenate([X, np.repeat(pressure[:, None], X.shape[1], 1)], 2)
+        backlog = rng.integers(0, 13, (*X.shape[:2], 1)).astype(np.float32) / 12
+        X80 = np.concatenate([X, np.repeat(pressure[:, None], X.shape[1], 1), backlog], 2)
         for w in range(9):
             mine = who == w
             assert (chooser(solo[w], 77)(X[mine], legal[mine])
-                    == chooser(table[w])(X79[mine], legal[mine])).all()
+                    == chooser(table[w])(X80[mine], legal[mine])).all()
     # Ganze Tische: Netz mit 77 Eingaben gegen das erweiterte Netz
     rounds = make_table_rounds(100, rng)
     for w in (0, 1, 2, 8):
@@ -614,7 +640,7 @@ def test_evaluate_against_by_hand():
         "finisher": np.array([0, 0, 1, 2, -1, 0])}
     original, fit.play_table = fit.play_table, lambda genomes, seats, rounds: dict(table)
     try:
-        result = fit.evaluate_against(np.zeros((1, 2593), np.float32), np.zeros((1, 2593), np.float32),
+        result = fit.evaluate_against(np.zeros((1, 2625), np.float32), np.zeros((1, 2625), np.float32),
                                       np.zeros((6, 2), int), make_table_rounds(6, np.random.default_rng(1)))
     finally:
         fit.play_table = original
@@ -685,8 +711,10 @@ def test_training_run():
     assert (a[1][0] != c[1][0]).any() and one[2] != other[2]
     solo = fit.load_table_bot(SOLO)
     start = a[0][0]
-    assert start.shape == (100, 2593) and (start == solo).all(1).sum() == 1     # eine Kopie, 99 mutiert
-    assert ((start != solo).mean(1) > 0.99).sum() == 99                         # auch die Druck-Gewichte
+    assert start.shape == (100, 2625) and (start == solo).all(1).sum() == 1     # eine Kopie, 99 mutiert
+    trained = np.r_[0:77 * 32, 78 * 32:2625]        # alles außer der nicht genutzten 78. Eingabe
+    assert ((start != solo)[:, trained].mean(1) > 0.99).sum() == 99             # auch die Druck-Gewichte
+    assert ((start != solo)[:, 78 * 32:80 * 32].mean(1) > 0.9).sum() == 99
     for (old, points, _), (new, _, _) in zip(a, a[1:]):
         assert (new[:5] == old[np.argsort(-points, kind="stable")[:5]]).all(), "Elite verändert"
     assert len({d.tobytes() for x in a for d in x[2].decks})  == 900             # immer neue Runden
