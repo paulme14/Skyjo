@@ -689,7 +689,7 @@ def test_training_run():
     assert ((start != solo).mean(1) > 0.99).sum() == 99                         # auch die Druck-Gewichte
     for (old, points, _), (new, _, _) in zip(a, a[1:]):
         assert (new[:5] == old[np.argsort(-points, kind="stable")[:5]]).all(), "Elite verändert"
-    assert len({d.tobytes() for x in a for d in x[2].decks}) == 300             # immer neue Runden
+    assert len({d.tobytes() for x in a for d in x[2].decks})  == 900             # immer neue Runden
 
 
 def test_selection_and_pool():
@@ -737,7 +737,7 @@ def test_selection_and_pool():
     for generation, (genomes, points, pool, opponents) in enumerate(training):
         expected = [solo, *frozen[-10:], *elite]
         assert {p.tobytes() for p in pool} == {np.asarray(e).tobytes() for e in expected}, generation
-        assert opponents.shape == (100, 2) and opponents.min() >= 0 and opponents.max() < len(pool)
+        assert opponents.shape == (300, 2) and opponents.min() >= 0 and opponents.max() < len(pool)
         order = np.argsort(points, kind="stable")
         elite = genomes[order[:5]]
         if generation + 1 < len(training):
@@ -766,7 +766,7 @@ def test_rounds_do_not_overlap():
             return dict.fromkeys(("score", "raw", "won", "turns", "finished", "stalemate"), zero)
         with tempfile.TemporaryDirectory() as folder, patched(evaluate_against=fake):
             train(folder, "x", 40, seed)
-        assert len(training) == 4000 and not training & (test | validation), seed
+        assert len(training) == 12000 and not training & (test | validation), seed
 
 
 if __name__ == "__main__":

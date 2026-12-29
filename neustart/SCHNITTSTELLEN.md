@@ -82,6 +82,6 @@ Weitere Angaben über die Gegner bekommt das Netz nicht.
 
 ## tisch_evolution.py
 - `python neustart/tisch_evolution.py --generations N --seed S --out DATEI [--start neustart/bots_trainiert/bester_bot.npz]`
-- Start: Population aus dem Solo-Bot (eine unveränderte Kopie, 99 mutierte), Evolution sonst wie bisher.
+- Start: Population aus dem Solo-Bot (eine unveränderte Kopie, 99 mutierte). 300 Runden pro Generation, Mutationsstärke 0,015, ab der zweiten Generation 0,05 für die Gewichte der beiden Druck-Eingaben. Sonst wie beim Solotraining.
 - Gegner kommen aus einem Pool: aktuelle Elite, alle 20 Generationen ein eingefrorener bester Bot (höchstens 10, die jüngsten) und der Solo-Bot. Pro Generation für alle Kandidaten dieselben.
 - Validierung auf eigenen festen Runden gegen feste Gegner (zwei Solo-Bots). Testrunden (`TABLE_TEST_ROUNDS`, 1.000 feste Runden) nie zur Auswahl.

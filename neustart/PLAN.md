@@ -92,13 +92,33 @@ das Ziel nur in 64 % der Runden (7,2 Punkte). Eine Fristregel im Spiel (93 %) ha
 
 Ausprobieren: `python neustart/zeige_spiel.py --runde 5` spielt eine Testrunde Zug für Zug.
 
+## Dreiertisch (Stufe 2)
+
+Drei Bots spielen gegeneinander, Ziel sind möglichst wenige eigene Punkte. Regeln und Eingaben stehen in `SCHNITTSTELLEN.md`.
+
+- **79 Eingaben:** die 77 bisherigen, dazu die kleinste Zahl verdeckter Karten bei einem Gegner und ob die letzte Runde läuft. Keine Zugnummer (Paul): Der Druck soll von den Gegnern kommen.
+- **Zugzwang:** Beendet nach 25 Zügen je Spieler niemand die Runde, bekommen alle drei 20 Strafpunkte in der Fitness.
+- **Verdopplung:** Wer beendet und nicht allein die wenigsten Punkte hat, zahlt doppelt (nur positive Punkte).
+- **Training:** Start mit dem Solo-Bot, 300 Runden pro Generation, Mutationsstärke 0,015, für die beiden neuen Eingaben 0,05.
+
+Ein Bot gegen zwei Solo-Bots, 9.000 bis 9.999 frische Runden:
+
+| Bot | Punkte | Siege | beendet selbst |
+|---|---|---|---|
+| Solo-Bot | 16,1 bis 16,3 | 33 % | 33 % |
+| **`bots_trainiert/tisch_bot.npz`** (Startwert 1, 72 Generationen) | **15,1** | 32 % | 22 bis 23 % |
+
+- Drei gleiche neue Bots: 13,5 bis 13,7 Punkte statt 16,1 bis 16,3. Über 99 % der Runden beendet ein Spieler.
+- Auf die letzte Runde reagiert der Bot, auf einen fast fertigen Gegner kaum. Der Gewinn kommt vor allem daher, dass er seltener beendet und verdoppelt.
+- Gegen den schnellen Regelbot (13 bis 14 Züge) ist er kaum besser als der Solo-Bot.
+- Eine 80. Zahl (offene Punktsumme des besseren Gegners) brachte bei drei Startwerten keinen messbaren Vorteil.
+
 ## Nächste Schritte
 
-Noch offen, mit Paul zu besprechen. Vorschlag: Zugnummer als Eingabe, damit der Bot weiß, wann es knapp wird.
+Noch offen, mit Paul zu besprechen. Vorschlag: schnellere Gegner in den Trainings-Pool, damit sich das Reagieren auf fast fertige Gegner lohnt.
 
 ## Später
 
 - Umstieg auf PyTorch. Paul möchte es dabei lernen, also Schritt für Schritt erklären.
-- Gegen andere Bots spielen, damit der Bot Zeitdruck lernt
-- Gegner und gesehene Karten als Eingaben ergänzen und messen, was sie bringen
+- Karten der Gegner und gesehene Karten als Eingaben ergänzen und messen, was sie bringen
 - Vergleich mit und ohne Spaltensumme

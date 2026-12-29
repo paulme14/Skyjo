@@ -8,6 +8,14 @@ Jede Runde lost zwei Gegner aus, für alle Kandidaten dieselben.
 
 Der beste Bot wird auf festen Validierungsrunden gegen zwei Solo-Bots bestimmt.
 TABLE_TEST_ROUNDS dienen nur der Anzeige.
+
+Drei Einstellungen weichen vom Solotraining ab, gewählt in Vergleichsläufen:
+- Kleinere Mutationen (0,015 statt 0,05): Der Start ist ein fertiger Bot, große
+  Änderungen machen ihn meist schlechter.
+- Größere Mutationen (0,05) nur für die Gewichte der beiden Druck-Eingaben: Sie
+  beginnen bei 0 und müssen erst gelernt werden.
+- 300 statt 100 Runden pro Generation: Die Bots unterscheiden sich wenig, mit
+  mehr Runden entscheidet seltener das Kartenglück über die Auswahl.
 """
 import argparse
 import csv
@@ -18,11 +26,15 @@ from pathlib import Path
 
 import numpy as np
 
-from evolution import (CHECK_EVERY, CHUNKS, ELITE, POPULATION, ROUNDS, evaluate_parallel,
-                       next_generation, sigma_at)
+from evolution import (CHECK_EVERY, CHUNKS, ELITE, POPULATION, evaluate_parallel,
+                       next_generation)
+from net import GENOME_DIM_TISCH, HIDDEN_DIM, INPUT_DIM, PRESSURE_DIM
 from tisch_engine import make_table_rounds
 from tisch_fitness import TABLE_TEST_ROUNDS, evaluate_against, fitness, load_table_bot
 
+ROUNDS = 300
+SIGMA_START, SIGMA_PRESSURE = 0.015, 0.05       # alle Gewichte / Gewichte der Druck-Eingaben
+SIGMA_DECAY, SIGMA_FLOOR = 0.995, 0.2           # Abklingen pro Generation, höchstens auf ein Fünftel
 FREEZE_EVERY = 20       # alle so viele Generationen kommt der beste Bot in den Pool
 MAX_FROZEN = 10         # nur die jüngsten bleiben
 START_BOT = Path(__file__).parent / "bots_trainiert" / "bester_bot.npz"
@@ -31,6 +43,19 @@ START_BOT = Path(__file__).parent / "bots_trainiert" / "bester_bot.npz"
 TABLE_VALIDATION_ROUNDS = make_table_rounds(1000, np.random.default_rng(778))
 
 TEST_COLUMNS = ["points", "win_rate", "stalemate", "turns", "finished", "doubled"]
+
+
+def sigma_at(generation):
+    """Mutationsstärke in dieser Generation, ohne die Druck-Eingaben."""
+    return SIGMA_START * max(SIGMA_FLOOR, SIGMA_DECAY ** generation)
+
+
+def sigma_per_weight(sigma):
+    """Mutationsstärke je Gewicht (2593,): bei den Druck-Eingaben entsprechend größer."""
+    sigmas = np.full(GENOME_DIM_TISCH, sigma, dtype=np.float32)
+    first = INPUT_DIM * HIDDEN_DIM
+    sigmas[first:first + PRESSURE_DIM * HIDDEN_DIM] *= SIGMA_PRESSURE / SIGMA_START
+    return sigmas
 
 
 def evaluate_against_two(pool, genomes, opponent, rounds):
@@ -75,7 +100,7 @@ def train(generations, seed, out, start=START_BOT, workers=1):
                 elite = genomes[np.argsort(-fit, kind="stable")[:ELITE]]
                 if (generation + 1) % FREEZE_EVERY == 0:
                     frozen = [*frozen, elite[0]][-MAX_FROZEN:]
-                genomes = next_generation(genomes, fit, sigma, rng)
+                genomes = next_generation(genomes, fit, sigma_per_weight(sigma), rng)
                 row = {"generation": generation, "best_fitness": round(fit.max(), 2),
                        "mean_fitness": round(fit.mean(), 2), "sigma": round(sigma, 4),
                        "seconds": round(time.perf_counter() - start_time, 3)}
