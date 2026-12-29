@@ -1,0 +1,48 @@
+============================================================
+TRAINING-UEBERGANG: lineares Annealing Training-Phase 1 -> Training-Phase 2 (20 Generationen)
+============================================================
+Training-Phase-1-Population aus Brains\training_phase1_population geladen (50 Brains).
+Gen 0: 11 games dnf, best fit: 534.6153846153846, avg fit: 515.9306358394731
+C:\Users\G6\Documents\git\Skyjo\One_Hot_Two_hidden\train_with_one_hot_v2.py:432: RuntimeWarning: invalid value encountered in divide
+  benchmark_fitness_scores / benchmark_games_completed,
+Benchmark games: Gen 0: best fit: 49.0, avg fit: -1.4, completion: 11/75 games
+New best global brain found in generation 0 with fitness 534.6153846153846
+Gen 1: 1 games dnf, best fit: 516.3964912280703, avg fit: 514.2311296419307
+Benchmark games: Gen 1: best fit: 72.5, avg fit: 16.2, completion: 24/75 games
+Gen 2: 4 games dnf, best fit: 498.5109649122807, avg fit: 494.97261404123316
+Benchmark games: Gen 2: best fit: 88.0, avg fit: 7.1, completion: 20/75 games
+Gen 3: 1 games dnf, best fit: 482.26813655761026, avg fit: 479.6319734053606
+Benchmark games: Gen 3: best fit: 33.5, avg fit: -9.2, completion: 8/75 games
+Gen 4: 2 games dnf, best fit: 463.4317937701397, avg fit: 459.21634966892253
+Benchmark games: Gen 4: best fit: 134.5, avg fit: 13.0, completion: 9/75 games
+Gen 5: 1 games dnf, best fit: 445.7766367137357, avg fit: 441.16311057257104
+Benchmark games: Gen 5: best fit: 143.0, avg fit: 13.6, completion: 12/75 games
+Gen 6: 5 games dnf, best fit: 428.45065789473693, avg fit: 421.86730085198406
+Benchmark games: Gen 6: best fit: 90.0, avg fit: -10.7, completion: 14/75 games
+Gen 7: 7 games dnf, best fit: 410.6151315789474, avg fit: 403.0227709135509
+Benchmark games: Gen 7: best fit: 115.0, avg fit: -0.7, completion: 14/75 games
+Gen 8: 3 games dnf, best fit: 393.2082866741323, avg fit: 385.9758144163765
+Benchmark games: Gen 8: best fit: 85.0, avg fit: -1.0, completion: 14/75 games
+Gen 9: 6 games dnf, best fit: 383.8971848225214, avg fit: 372.4475623432056
+Benchmark games: Gen 9: best fit: 43.5, avg fit: -15.5, completion: 12/75 games
+Gen 10: 10 games dnf, best fit: 358.1807780320367, avg fit: 347.5086238022281
+Benchmark games: Gen 10: best fit: 91.5, avg fit: 5.5, completion: 10/75 games
+Gen 11: 6 games dnf, best fit: 338.1083231334149, avg fit: 330.29801323645063
+Benchmark games: Gen 11: best fit: 78.0, avg fit: 3.6, completion: 5/75 games
+Gen 12: 41 games dnf, best fit: 321.1241565452092, avg fit: 301.5317880118251
+Benchmark games: Gen 12: best fit: 0.0, avg fit: -21.4, completion: 8/75 games
+Gen 13: 6 games dnf, best fit: 316.3473684210526, avg fit: 302.8589311367116
+Benchmark games: Gen 13: best fit: 57.8, avg fit: 9.7, completion: 15/75 games
+Gen 14: 24 games dnf, best fit: 286.5426900584795, avg fit: 270.39190623248
+Benchmark games: Gen 14: best fit: 93.0, avg fit: 10.4, completion: 10/75 games
+Gen 15: 13 games dnf, best fit: 269.2882775119618, avg fit: 255.79339170634427
+Benchmark games: Gen 15: best fit: 105.5, avg fit: -27.4, completion: 10/75 games
+Gen 16: 0 games dnf, best fit: 248.84088127294982, avg fit: 241.9404294374058
+Benchmark games: Gen 16: best fit: 55.0, avg fit: 1.4, completion: 8/75 games
+Gen 17: 0 games dnf, best fit: 248.6610275689223, avg fit: 233.86961310133927
+Benchmark games: Gen 17: best fit: 59.0, avg fit: -15.2, completion: 5/75 games
+Gen 18: 4 games dnf, best fit: 233.79736842105262, avg fit: 214.86483125016713
+Benchmark games: Gen 18: best fit: 85.5, avg fit: 9.4, completion: 9/75 games
+Gen 19: 1 games dnf, best fit: 203.03, avg fit: 186.47604345707703
+Benchmark games: Gen 19: best fit: 127.5, avg fit: -6.2, completion: 9/75 games
+Trainings-Übergangsphase abgeschlossen. Population gespeichert in Brains\training_transition_population/

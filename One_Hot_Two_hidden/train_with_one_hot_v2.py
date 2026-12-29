@@ -42,6 +42,12 @@ EPSILON_MIN = 0.1
 PHASE1_REFRESH_INTERVAL = 20  # Iter2: 30->20, alle N Gens Refresh
 PHASE1_REFRESH_DURATION = 4    # Iter2: 3->4, für M Gens Phase-1-Fitness
 
+# ITER 3 FIX: Greedy-Bewertungsdurchgang. Pro Generation spielt jeder Brain zusaetzlich
+# GREEDY_EVAL_GAMES Spiele bei epsilon=0. Bricht das eps-Masking: greedy Staller laufen
+# ins Timeout (Strafe), greedy Completer werden belohnt -> Selektionsdruck fuer greedy
+# Completion in JEDER Generation, unabhaengig vom Explorations-epsilon.
+GREEDY_EVAL_GAMES = 0  # 0 = aus (Default); pro Phase ueber run_evolution gesetzt
+
 # TRAINING-PHASE 1 FITNESS PARAMETER (nur Spiel beenden lernen, Score unwichtig)
 TP1_COMPLETION_BONUS = 300              # Hauptsignal: Spiel abschließen
 TP1_CARDS_OPENED_BONUS = 20             # Karten aufdecken (gewichtet, nur bei Completion)
@@ -296,7 +302,7 @@ def evaluate_fitness_blend(lam, population, scores, illegal_choices, finisher_id
     return lam * f1 + (1.0 - lam) * f2
 
 
-def evaluate_population(population: list[SkyjoBrain_TwoHidden], parents: list[SkyjoBrain_TwoHidden], random_benchmark: list[SkyjoBrain_TwoHidden], epsilon=0.1, fitness_fn=None):
+def evaluate_population(population: list[SkyjoBrain_TwoHidden], parents: list[SkyjoBrain_TwoHidden], random_benchmark: list[SkyjoBrain_TwoHidden], epsilon=0.1, fitness_fn=None, greedy_eval_games=0):
     if fitness_fn is None:
         fitness_fn = evaluate_fitness
 
@@ -304,6 +310,7 @@ def evaluate_population(population: list[SkyjoBrain_TwoHidden], parents: list[Sk
     games_played = np.zeros(POPULATION_SIZE)
     env = SkyjoGame()
     games_forced = 0
+    greedy_forced = 0  # ITER 3 FIX: Timeouts im greedy (eps=0) Bewertungsdurchgang
 
 
     if parents is not None:
@@ -338,8 +345,22 @@ def evaluate_population(population: list[SkyjoBrain_TwoHidden], parents: list[Sk
                 total_fitness[opponent] += fitness_scores[opponent_index + 1]  # Fitness der Gegner hinzufügen
                 games_played[opponent] += 1
 
+    # ITER 3 FIX: Greedy-Bewertungsdurchgang bei epsilon=0. Jeder Brain spielt als Akteur
+    # greedy_eval_games Spiele rein deterministisch. Greedy Staller -> Timeout -> Strafe,
+    # greedy Completer -> Bonus. Bricht das eps-Masking, das reines Annealing scheitern liess.
+    for _ in range(greedy_eval_games):
+        for i in range(POPULATION_SIZE):
+            opponents = np.random.choice([j for j in range(POPULATION_SIZE) if j != i], size=2, replace=False)
+            players = [population[i]] + [population[j] for j in opponents]
+            raw_scores, illegal_choices, finisher_id, cards_opened, turns, forced = play_game(players, env, 0.0)
+            if forced:
+                greedy_forced += 1
+            fitness_scores = fitness_fn(players, raw_scores, illegal_choices, finisher_id, cards_opened, turns, forced=forced)
+            total_fitness[i] += fitness_scores[0]
+            games_played[i] += 1
+
     average_fitness = total_fitness / games_played
-    return average_fitness, games_forced
+    return average_fitness, games_forced, greedy_forced
 
 
 def uniform_crossover(parent1: SkyjoBrain_TwoHidden, parent2: SkyjoBrain_TwoHidden):
@@ -364,6 +385,8 @@ def create_children(population: list[SkyjoBrain_TwoHidden], fitness_scores):
 def run_evolution(initial_population=None, gen_start=0, generations=None, fitness_fn=None,
                   fitness_fn_for_gen=None,
                   epsilon_start=None, epsilon_decay=None,
+                  epsilon_end=None, epsilon_anneal_frac=1.0,
+                  greedy_eval_games=0,
                   best_brain_path=None, tracking_path=None):
     """Evolutionärer Hauptloop.
 
@@ -379,6 +402,8 @@ def run_evolution(initial_population=None, gen_start=0, generations=None, fitnes
         epsilon_start = EPSILON_START
     if epsilon_decay is None:
         epsilon_decay = EPSILON_DECAY
+    if epsilon_end is None:
+        epsilon_end = EPSILON_MIN
     if generations is None:
         generations = GENERATIONS
     if best_brain_path is None:
@@ -409,12 +434,24 @@ def run_evolution(initial_population=None, gen_start=0, generations=None, fitnes
     # Epsilon-Greedy
 
     for gen in range(gen_start, gen_start + generations):
-        # current epsilon
-        epsilon = max(EPSILON_MIN, epsilon_start * (epsilon_decay ** gen))
+        # ITER 3: lineares Annealing von epsilon_start auf epsilon_end ueber die ersten
+        # epsilon_anneal_frac der Generationen, danach Halten bei epsilon_end. Mit
+        # epsilon_end=0.0 werden die Schlussgenerationen rein greedy trainiert/selektiert,
+        # sodass das Completion-Verhalten in die deterministische Policy gezwungen wird.
+        progress = min(1.0, (gen - gen_start) / max(1, generations * epsilon_anneal_frac))
+        epsilon = epsilon_start + (epsilon_end - epsilon_start) * progress
 
         current_fitness_fn = fitness_fn_for_gen(gen)
-        fitness_scores, games_forced = evaluate_population(population, parents, random_benchmark, epsilon, fitness_fn=current_fitness_fn)
-        print(f"Gen {gen}: {games_forced} games forced, best fit: {np.max(fitness_scores)}, avg fit: {np.mean(fitness_scores)}")
+        fitness_scores, games_forced, greedy_forced = evaluate_population(population, parents, random_benchmark, epsilon, fitness_fn=current_fitness_fn, greedy_eval_games=greedy_eval_games)
+        # ITER 3 FIX: greedy completion rate aus dem eps=0 Bewertungsdurchgang — der
+        # aussagekraeftige In-Training-Indikator, ob die deterministische Policy beendet.
+        greedy_total = greedy_eval_games * POPULATION_SIZE
+        if greedy_total > 0:
+            greedy_compl = 100.0 * (1 - greedy_forced / greedy_total)
+            greedy_str = f", greedy compl: {greedy_compl:.0f}% ({greedy_total - greedy_forced}/{greedy_total})"
+        else:
+            greedy_str = ""
+        print(f"Gen {gen}: eps={epsilon:.3f}, {games_forced} games forced{greedy_str}, best fit: {np.max(fitness_scores):.1f}, avg fit: {np.mean(fitness_scores):.1f}")
         tracking_dict["games_forced_per_gen"].append(games_forced)
         tracking_dict["best_fitness_per_gen"].append(np.max(fitness_scores))
         tracking_dict["average_fitness_per_gen"].append(np.mean(fitness_scores))
@@ -481,15 +518,17 @@ TRAINING_PHASE2_BEST_BRAIN_PATH      = os.path.join("Brains", "best_global_brain
 TRAINING_PHASE2_TRACKING_PATH        = os.path.join("Tracking", "training_phase2_tracking.npz")
 
 
-def run_training_phase1(generations=60, initial_population=None, gen_start=0):
+def run_training_phase1(generations=60, initial_population=None, gen_start=0, greedy_eval_games=20):
     """Training-Phase 1: Nur das Spiel beenden lernen. Score unwichtig.
 
-    Mit initial_population + gen_start kann ein vorheriger Lauf fortgesetzt werden:
-      pop = load_population(TRAINING_PHASE1_POPULATION_DIR)
-      run_training_phase1(generations=30, initial_population=pop, gen_start=30)
+    ITER 3 FIX: konstantes Explorations-epsilon (0.2) fuer Bootstrap/Discovery PLUS ein
+    greedy (eps=0) Bewertungsdurchgang, der bei JEDER Generation Selektionsdruck fuer greedy
+    Completion erzeugt. Kein eps-Annealing mehr — das scheiterte am eps-Masking.
+
+    Mit initial_population + gen_start kann ein vorheriger Lauf fortgesetzt werden.
     """
     print("=" * 60)
-    print("TRAINING-PHASE 1: Spielbeenden lernen")
+    print(f"TRAINING-PHASE 1: Spielbeenden lernen (ITER 3 FIX: greedy_eval_games={greedy_eval_games})")
     if gen_start > 0:
         print(f"  (Resume ab Generation {gen_start})")
     print("=" * 60)
@@ -502,8 +541,9 @@ def run_training_phase1(generations=60, initial_population=None, gen_start=0):
         gen_start=gen_start,
         generations=generations,
         fitness_fn=evaluate_fitness_training_phase1,
-        epsilon_start=1.0,
-        epsilon_decay=TP1_EPSILON_DECAY,
+        epsilon_start=0.2,          # ITER 3 FIX: konstant (kein Anneal) — Bootstrap/Discovery
+        epsilon_end=0.2,
+        greedy_eval_games=greedy_eval_games,   # ITER 3 FIX: eps=0 Completion-Selektion
         best_brain_path=TRAINING_PHASE1_BEST_BRAIN_PATH,
         tracking_path=TRAINING_PHASE1_TRACKING_PATH,
     )
@@ -549,49 +589,43 @@ def run_training_transition(initial_population=None, generations=TRAINING_TRANSI
     return pop
 
 
-def run_training_phase2(initial_population=None, generations=100):
-    """Training-Phase 2: Score optimieren, startet idealerweise mit der Population aus der
-    Trainings-Übergangsphase. Wenn initial_population=None ist, wird zuerst die Training-
-    Transition-Population versucht, dann die Training-Phase-1-Population — so ist
-    Training-Phase 2 unabhängig von vorherigen Schritten startbar.
+def run_training_phase2(initial_population=None, generations=100, greedy_eval_games=10):
+    """Training-Phase 2: Score optimieren, startet mit der greedy-completion-faehigen
+    Population aus Training-Phase 1.
+
+    ITER 3 FIX: konstantes Explorations-epsilon (0.2) + greedy (eps=0) Bewertungsdurchgang.
+    Der greedy Pass haelt die Completion (greedy Stalling -> Timeout -> Strafe) waehrend
+    der Score optimiert wird. Kein eps-Annealing, kein Phase-1-Refresh noetig.
     """
     print("=" * 60)
-    print("TRAINING-PHASE 2: Score-Optimierung")
-    print(f"  Phase-1-Refresh: alle {PHASE1_REFRESH_INTERVAL} Gens fuer {PHASE1_REFRESH_DURATION} Gens")
+    print(f"TRAINING-PHASE 2: Score-Optimierung (ITER 3 FIX: greedy_eval_games={greedy_eval_games})")
     print("=" * 60)
     if initial_population is None:
-        initial_population = load_population(TRAINING_TRANSITION_POPULATION_DIR)
+        initial_population = load_population(TRAINING_PHASE1_POPULATION_DIR)
         if initial_population is not None:
-            print(f"Training-Transition-Population aus {TRAINING_TRANSITION_POPULATION_DIR} geladen ({len(initial_population)} Brains).")
+            print(f"Training-Phase-1-Population aus {TRAINING_PHASE1_POPULATION_DIR} geladen ({len(initial_population)} Brains).")
         else:
-            initial_population = load_population(TRAINING_PHASE1_POPULATION_DIR)
-            if initial_population is not None:
-                print(f"Training-Phase-1-Population aus {TRAINING_PHASE1_POPULATION_DIR} geladen ({len(initial_population)} Brains).")
-            else:
-                print("WARN: weder Training-Transition- noch Training-Phase-1-Population gefunden — Training-Phase 2 startet mit zufälligen Brains.")
-
-    # ITER 1: Periodische Phase-1-Refresh — alle PHASE1_REFRESH_INTERVAL Gens werden für
-    # PHASE1_REFRESH_DURATION Gens die Phase-1-Kriterien (Completion-Fokus) angewandt,
-    # um Catastrophic Forgetting der Spielbeenden-Fähigkeit zu verhindern.
-    def fitness_fn_for_gen(gen):
-        cycle_pos = gen % PHASE1_REFRESH_INTERVAL
-        if cycle_pos < PHASE1_REFRESH_DURATION:
-            return evaluate_fitness_training_phase1
-        return evaluate_fitness
+            print("WARN: keine Training-Phase-1-Population gefunden — Training-Phase 2 startet mit zufälligen Brains.")
 
     run_evolution(
         initial_population=initial_population,
         generations=generations,
-        fitness_fn_for_gen=fitness_fn_for_gen,
-        epsilon_start=0.4,      # niedriger: trainierte Brains brauchen weniger Exploration
-        epsilon_decay=EPSILON_DECAY,
+        fitness_fn=evaluate_fitness,
+        epsilon_start=0.2,          # ITER 3 FIX: konstant (kein Anneal) — Discovery
+        epsilon_end=0.2,
+        greedy_eval_games=greedy_eval_games,   # ITER 3 FIX: haelt greedy Completion
         best_brain_path=TRAINING_PHASE2_BEST_BRAIN_PATH,
         tracking_path=TRAINING_PHASE2_TRACKING_PATH,
     )
 
 
 if __name__ == "__main__":
-    # ITER 2 Hauptlauf: Transition-Population (vom letzten Lauf) laden, 300 Gens Phase 2
-    transition_pop = load_population(TRAINING_TRANSITION_POPULATION_DIR)
-    print(f"Transition-Population geladen: {len(transition_pop)} Brains")
+    # ITER 3 Hauptlauf: 2-Phasen-Pipeline (eps -> 0 Curriculum), sauberer Neuaufbau.
+    # Phase 1 startet bewusst FRISCH (zufaellige Brains), nicht per Resume aus einer
+    # gespeicherten Population.
+    fresh_pop = [SkyjoBrain_TwoHidden(input_size=INPUT_SIZE, hidden_size_1=HIDDEN_SIZE_1,
+                                      hidden_size_2=HIDDEN_SIZE_2, output_size=26)
+                 for _ in range(POPULATION_SIZE)]
+    phase1_pop = run_training_phase1(generations=150, initial_population=fresh_pop)
+    run_training_phase2(initial_population=phase1_pop, generations=200)
     run_training_phase2(initial_population=transition_pop, generations=300)
