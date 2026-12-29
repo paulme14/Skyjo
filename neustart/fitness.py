@@ -15,9 +15,8 @@ HIDDEN_PENALTY = 20     # Strafpunkte pro Runde, egal wie viele Karten verdeckt 
 TEST_ROUNDS = make_rounds(1000, np.random.default_rng(20_261_229))
 
 
-def _run(rounds, choose_draw, choose_play):
-    """Spielt alle Runden zu Ende. Die Funktionen bekommen (games, laufende Spiele)."""
-    games = SoloGames(rounds)
+def play_to_end(games, choose_draw, choose_play):
+    """Spielt alle Spiele zu Ende. Die Funktionen bekommen (games, laufende Spiele)."""
     choice = np.zeros(len(games.done), dtype=np.int64)
     while not games.done.all():
         active = np.flatnonzero(~games.done)
@@ -26,6 +25,12 @@ def _run(rounds, choose_draw, choose_play):
         if len(active):
             choice[active] = choose_play(games, active)
             games.play(choice)
+
+
+def _run(rounds, choose_draw, choose_play):
+    """Spielt alle Runden solo zu Ende und liest das Ergebnis ab."""
+    games = SoloGames(rounds)
+    play_to_end(games, choose_draw, choose_play)
     return {"score": games.scores(), "revealed": games.all_revealed(), "turns": games.turns}
 
 

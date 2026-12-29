@@ -1,5 +1,7 @@
 """Skyjo für einen einzelnen Spieler, viele Spiele gleichzeitig.
 
+Die Regeln in `Games` gelten auch am Dreiertisch (`tisch_engine.py`).
+
 Jede Array-Zeile ist ein eigenes Spiel. Der ganze Zufall steckt in den Runden
 (`make_rounds`): gleiche Runde und gleiche Züge ergeben immer dasselbe Spiel.
 """
@@ -26,26 +28,45 @@ def make_rounds(n, rng):
     return Rounds(decks, open_slots)
 
 
-class SoloGames:
-    """G Spiele. Ein Zug ist `draw(choice)` und, wo nötig, danach `play(choice)`.
+def remove_triples(values, visible):
+    """Entfernt Spalten aus drei gleichen offenen Karten, Eingaben (N, 12).
 
-    values, visible (G, 12): Karten und Sichtbarkeit (0 verdeckt, 1 offen, 2 entfernt)
+    Gibt die neue Sichtbarkeit (N, 12) und die entfernten Spalten (N, 4) zurück.
+    """
+    values = values.reshape(-1, 3, NUM_COLS)
+    visible = visible.reshape(-1, 3, NUM_COLS)
+    triple = (visible == 1).all(axis=1) & (values == values[:, :1]).all(axis=1)
+    return np.where(triple[:, None], np.int8(2), visible).reshape(-1, NUM_SLOTS), triple
+
+
+class Games:
+    """Gemeinsame Regeln für Solospiel und Dreiertisch, G Spiele gleichzeitig.
+
+    Ein Zug ist `draw(choice)` und, wo nötig, danach `play(choice)`.
+    values, visible: Karten und Sichtbarkeit (0 verdeckt, 1 offen, 2 entfernt)
     discard: oberste Ablagekarte, drawn: zuletzt gezogene Karte
+
+    Unterklassen legen `values` und `visible` an, sagen mit `board`, um welches
+    Board es geht, und regeln mit `_finish_turn`, was nach einem Zug passiert.
     """
 
-    def __init__(self, rounds):
-        self.decks = np.asarray(rounds.decks)
+    def __init__(self, decks, dealt):
+        """`dealt` Karten vom Anfang des Stapels liegen auf den Boards."""
+        self.decks = np.asarray(decks)
         g = len(self.decks)
         self.games = np.arange(g)
-        self.values = self.decks[:, :NUM_SLOTS].copy()
-        self.visible = np.zeros((g, NUM_SLOTS), dtype=np.int8)
-        self.visible[self.games[:, None], rounds.open_slots] = 1
-        self.discard = self.decks[:, NUM_SLOTS].copy()
+        self.discard = self.decks[:, dealt].copy()
         self.drawn = np.zeros(g, dtype=self.decks.dtype)
-        self.deck_pos = np.full(g, NUM_SLOTS + 1)
-        self.turns = np.zeros(g, dtype=np.int64)
+        self.deck_pos = np.full(g, dealt + 1)
         self.done = np.zeros(g, dtype=bool)
         self.need_play = np.zeros(g, dtype=bool)
+
+    def board(self, games):
+        """Index des Boards am Zug: `values[self.board(games)]` hat die Form (n, 12)."""
+        raise NotImplementedError
+
+    def _finish_turn(self, games):
+        raise NotImplementedError
 
     def draw(self, choice):
         """0-11: Ablage auf den Slot legen (Zug fertig). 12: vom Stapel ziehen.
@@ -74,17 +95,9 @@ class SoloGames:
         swap = choice < NUM_SLOTS
         self._put(games[swap], choice[swap], self.drawn[games[swap]])
         self.discard[games[~swap]] = self.drawn[games[~swap]]
-        self.visible[games[~swap], choice[~swap] - NUM_SLOTS] = 1
+        self.visible[(*self.board(games[~swap]), choice[~swap] - NUM_SLOTS)] = 1
         self.need_play[games] = False
         self._finish_turn(games)
-
-    def scores(self):
-        """Punkte je Spiel: alle Karten zählen, auch verdeckte. Entfernte zählen 0."""
-        return np.where(self.visible == 2, 0, self.values).sum(axis=1)
-
-    def all_revealed(self):
-        """True, wenn im Spiel keine Karte mehr verdeckt ist."""
-        return (self.visible != 0).all(axis=1)
 
     def _check(self, choice, games, legal_moves):
         """Züge der betroffenen Spiele; Fehler, wenn einer davon verboten ist."""
@@ -92,7 +105,7 @@ class SoloGames:
         if choice.shape != self.games.shape:
             raise ValueError(f"choice braucht die Form {self.games.shape}, nicht {choice.shape}")
         choice = choice[games]
-        legal = legal_moves(self.visible[games])
+        legal = legal_moves(self.visible[self.board(games)])
         in_range = (choice >= 0) & (choice < legal.shape[1])
         if not in_range.all() or not legal[np.arange(len(games)), choice].all():
             raise ValueError("Verbotener Zug")
@@ -106,18 +119,36 @@ class SoloGames:
 
     def _put(self, games, slots, cards):
         """Legt die Karten auf die Slots, die alten Karten kommen auf die Ablage."""
-        self.discard[games] = self.values[games, slots]
-        self.values[games, slots] = cards
-        self.visible[games, slots] = 1
+        place = (*self.board(games), slots)
+        self.discard[games] = self.values[place]
+        self.values[place] = cards
+        self.visible[place] = 1
+
+
+class SoloGames(Games):
+    """G Spiele mit einem Spieler. values, visible (G, 12), turns (G,)."""
+
+    def __init__(self, rounds):
+        super().__init__(rounds.decks, dealt=NUM_SLOTS)
+        self.values = self.decks[:, :NUM_SLOTS].copy()
+        self.visible = np.zeros(self.values.shape, dtype=np.int8)
+        self.visible[self.games[:, None], rounds.open_slots] = 1
+        self.turns = np.zeros(len(self.games), dtype=np.int64)
+
+    def board(self, games):
+        return (games,)
+
+    def scores(self):
+        """Punkte je Spiel: alle Karten zählen, auch verdeckte. Entfernte zählen 0."""
+        return np.where(self.visible == 2, 0, self.values).sum(axis=1)
+
+    def all_revealed(self):
+        """True, wenn im Spiel keine Karte mehr verdeckt ist."""
+        return (self.visible != 0).all(axis=1)
 
     def _finish_turn(self, games):
         """Dreier entfernen, Zug zählen, Ende prüfen, neue Ablage durch den Mitspieler."""
-        values = self.values[games].reshape(-1, 3, NUM_COLS)
-        visible = self.visible[games].reshape(-1, 3, NUM_COLS)
-        triple = (visible == 1).all(axis=1) & (values == values[:, :1]).all(axis=1)
-        visible[np.broadcast_to(triple[:, None], visible.shape)] = 2
-        self.visible[games] = visible.reshape(-1, NUM_SLOTS)
-
+        self.visible[games], _ = remove_triples(self.values[games], self.visible[games])
         self.turns[games] += 1
         self.done[games] = ((self.visible[games] != 0).all(axis=1)
                             | (self.turns[games] >= MAX_TURNS))

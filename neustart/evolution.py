@@ -55,11 +55,16 @@ def next_generation(genomes, fit, sigma, rng):
     return np.concatenate([elite, parents + noise])
 
 
-def evaluate_parallel(pool, genomes, rounds):
-    """Wie `evaluate`, die Population auf mehrere Prozesse verteilt. Gleiches Ergebnis."""
+def evaluate_parallel(pool, genomes, *args, evaluate_fn=None):
+    """Wie `evaluate(genomes, *args)`, auf mehrere Prozesse verteilt. Gleiches Ergebnis.
+
+    Mit `evaluate_fn` läuft statt `evaluate` eine andere Funktion, z. B. am Dreiertisch.
+    """
+    evaluate_fn = evaluate_fn or evaluate
     if pool is None:
-        return evaluate(genomes, rounds)
-    parts = pool.starmap(evaluate, [(g, rounds) for g in np.array_split(genomes, CHUNKS)])
+        return evaluate_fn(genomes, *args)
+    chunks = np.array_split(genomes, min(CHUNKS, len(genomes)))
+    parts = pool.starmap(evaluate_fn, [(chunk, *args) for chunk in chunks])
     return {name: np.concatenate([p[name] for p in parts]) for name in parts[0]}
 
 

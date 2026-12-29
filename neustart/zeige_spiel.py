@@ -34,26 +34,29 @@ def swap_text(card, slot, values, visible):
     return f"legt die {card} auf {place(slot)} (ersetzt {old} {values[slot]})"
 
 
-def move_text(phase, card, choice, values, visible):
-    """Beschreibt eine Entscheidung des Bots in einem Satz."""
+def move_text(phase, card, choice, values, visible, who="Bot"):
+    """Beschreibt eine Entscheidung in einem Satz."""
     if choice == DRAW_DECK and phase == "draw":
-        return f"Ablage ist {card}, Bot zieht lieber vom Stapel."
+        return f"Ablage ist {card}, {who} zieht lieber vom Stapel."
     if choice < NUM_SLOTS:
         start = "nimmt die Ablage und" if phase == "draw" else f"zieht eine {card} und"
-        return f"Bot {start} {swap_text(card, choice, values, visible)}."
+        return f"{who} {start} {swap_text(card, choice, values, visible)}."
     slot = choice - NUM_SLOTS
-    return f"Bot zieht eine {card}, wirft sie ab und deckt {place(slot)} auf: {values[slot]}."
+    return f"{who} zieht eine {card}, wirft sie ab und deckt {place(slot)} auf: {values[slot]}."
+
+
+def net_bot(genome):
+    """Macht aus einem Genom eine Funktion `choose(X, legal)`."""
+    def choose(X, legal):
+        return best_legal(scores(genome[None], X.reshape(1, -1, X.shape[-1])).reshape(legal.shape),
+                          legal)
+    return choose
 
 
 def show(genome, number):
     """Spielt Testrunde `number` und druckt sie."""
     rounds = Rounds(*(part[number:number + 1] for part in TEST_ROUNDS))
-
-    def choose(X, legal):
-        return best_legal(scores(genome[None], X.reshape(1, -1, X.shape[-1])).reshape(legal.shape),
-                          legal)
-
-    result = play_games(choose, rounds, record=True)
+    result = play_games(net_bot(genome), rounds, record=True)
     games = SoloGames(rounds)       # dieselben Züge noch einmal, um die Boards zu zeigen
     print(f"Testrunde {number}\n\nStart")
     print(board_text(games.values[0], games.visible[0]))
@@ -80,13 +83,19 @@ def show(genome, number):
           f"{'ja' if goal_rate(result) else 'nein'}")
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Zeigt eine Testrunde Zug für Zug.")
+def read_arguments(description):
+    """Liest --bot und --runde von der Kommandozeile."""
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--bot", default=STANDARD_BOT, help="gespeicherter Bot (.npz)")
     parser.add_argument("--runde", type=int, default=0, help="Testrunde 0 bis 999")
     args = parser.parse_args()
     if not 0 <= args.runde < len(TEST_ROUNDS.decks):
         parser.error("--runde muss zwischen 0 und 999 liegen")
+    return args
+
+
+def main():
+    args = read_arguments("Zeigt eine Testrunde Zug für Zug.")
     show(np.load(args.bot)["genome"], args.runde)
 
 

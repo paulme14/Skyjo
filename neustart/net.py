@@ -1,5 +1,8 @@
 """Das Netz: 77 Eingaben -> 32 Neuronen (ReLU) -> 1 Netzscore.
 
+Am Dreiertisch sind es 79 Eingaben (2593 Gewichte): Dazu kommen zwei Zahlen zum
+Zugzwang (`pressure`). Ein Solo-Bot wird mit `add_pressure` zum Tisch-Bot.
+
 Eine Population ist ein Array `genomes (B, 2529)`, eine Zeile pro Bot. So ist
 eine Mutation einfach "Zufallszahlen addieren".
 
@@ -15,6 +18,8 @@ from encoding import (COL_DIM, HIDDEN, INPUT_DIM, NUM_COLS, NUM_SLOTS, REMOVED, 
 
 HIDDEN_DIM = 32
 GENOME_DIM = INPUT_DIM * HIDDEN_DIM + HIDDEN_DIM + HIDDEN_DIM + 1       # 2529
+PRESSURE_DIM = 2
+GENOME_DIM_TISCH = GENOME_DIM + PRESSURE_DIM * HIDDEN_DIM               # 2593
 
 
 def random_genomes(n, rng):
@@ -25,15 +30,25 @@ def random_genomes(n, rng):
                           axis=1).astype(np.float32)
 
 
+def add_pressure(genomes):
+    """Solo-Bots (B, 2529) -> Tisch-Bots (B, 2593). Neue Gewichte 0, spielt wie vorher."""
+    if genomes.shape[1] != GENOME_DIM:
+        raise ValueError(f"Erwartet (B, {GENOME_DIM}), nicht {genomes.shape}")
+    split = INPUT_DIM * HIDDEN_DIM
+    zeros = np.zeros((len(genomes), PRESSURE_DIM * HIDDEN_DIM), dtype=genomes.dtype)
+    return np.concatenate([genomes[:, :split], zeros, genomes[:, split:]], axis=1)
+
+
 def unpack(genomes):
-    """Genome -> W1 (B, 77, 32), b1 (B, 32), W2 (B, 32), b2 (B,)."""
-    W1, b1, W2, b2 = np.split(genomes, np.cumsum([INPUT_DIM * HIDDEN_DIM, HIDDEN_DIM, HIDDEN_DIM]),
+    """Genome -> W1 (B, 77 oder 79, 32), b1 (B, 32), W2 (B, 32), b2 (B,)."""
+    end = genomes.shape[1]
+    W1, b1, W2, b2 = np.split(genomes, [end - 2 * HIDDEN_DIM - 1, end - HIDDEN_DIM - 1, end - 1],
                               axis=1)
-    return W1.reshape(-1, INPUT_DIM, HIDDEN_DIM), b1, W2, b2[:, 0]
+    return W1.reshape(len(genomes), -1, HIDDEN_DIM), b1, W2, b2[:, 0]
 
 
 def scores(genomes, X):
-    """Netzscores (B, n) für Eingaben X (B, n, 77)."""
+    """Netzscores (B, n) für Eingaben X (B, n, 77 oder 79)."""
     W1, b1, W2, b2 = unpack(genomes)
     H = np.maximum(X @ W1 + b1[:, None], 0)
     return (H @ W2[:, :, None])[..., 0] + b2[:, None]
@@ -61,17 +76,22 @@ class FastNet:
         table[:, :, :HIDDEN] += columns[:, :, SUM, None] * card_values / 36
         self.table = table.reshape(-1, HIDDEN_DIM)
         self.unknown_card = W1[:, UNKNOWN_CARD]
+        self.pressure_weights = W1[:, INPUT_DIM:]       # (B, 0 oder 2, 32)
 
     def _cards(self, bots, kind):
         """Beitrag je Slot (G, 12, 32), wenn dort eine Karte der Art `kind` liegt."""
         return self.table[(bots[:, None] * NUM_COLS + SLOT_COL) * SUM + kind]
 
-    def _swap(self, bots, values, visible, card):
+    def _swap(self, bots, values, visible, card, pressure):
         """Board jetzt (G, 32) und nach dem Tausch in jeden Slot (G, 12, 32), vor ReLU."""
         kind = card_kind(values, visible)
         new_kind = np.asarray(card).astype(np.int64)[:, None] + 2
         old = self._cards(bots, kind)
         base = self.b1[bots] + old.sum(axis=1)
+        if (pressure is not None) != (self.pressure_weights.shape[1] > 0):
+            raise ValueError("Tisch-Bots brauchen `pressure`, Solo-Bots kennen es nicht.")
+        if pressure is not None:        # für alle Züge gleich
+            base += np.einsum("gp,gph->gh", pressure, self.pressure_weights[bots])
         # Klammer wichtig: Bei gleicher Karte kommt genau 0 heraus, gleiche Boards
         # bekommen so exakt denselben Score und Gleichstände werden sauber erkannt.
         after = base[:, None] + (self._cards(bots, new_kind) - old)
@@ -89,14 +109,17 @@ class FastNet:
         np.maximum(H, 0, out=H)
         return np.einsum("gok,gk->go", H, self.W2[bots]) + self.b2[bots, None]
 
-    def draw_scores(self, bots, values, visible, discard_card):
-        """Wie `scores` auf encode_draw. bots (G,): welcher Bot spielt welches Spiel."""
-        base, swaps = self._swap(bots, values, visible, discard_card)
+    def draw_scores(self, bots, values, visible, discard_card, pressure=None):
+        """Wie `scores` auf encode_draw. bots (G,): welcher Bot spielt welches Spiel.
+
+        pressure (G, 2): nur für Tisch-Bots, die 78. und 79. Eingabe.
+        """
+        base, swaps = self._swap(bots, values, visible, discard_card, pressure)
         deck = base + self.unknown_card[bots]
         return self._output(bots, np.concatenate([swaps, deck[:, None]], axis=1))
 
-    def play_scores(self, bots, values, visible, drawn_card):
+    def play_scores(self, bots, values, visible, drawn_card, pressure=None):
         """Wie `scores` auf encode_play."""
-        base, swaps = self._swap(bots, values, visible, drawn_card)
+        base, swaps = self._swap(bots, values, visible, drawn_card, pressure)
         reveals = base[:, None] + (self._cards(bots, REVEALING) - self._cards(bots, HIDDEN))
         return self._output(bots, np.concatenate([swaps, reveals], axis=1))

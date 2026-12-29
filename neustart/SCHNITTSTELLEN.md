@@ -44,3 +44,44 @@ G = Zahl der Spiele, B = Bots, R = Runden. Nur NumPy und die Standardbibliothek.
 
 ## zeige_spiel.py
 - `python neustart/zeige_spiel.py --bot DATEI --runde N`: druckt eine Runde aus `TEST_ROUNDS` (0-999) Zug für Zug.
+
+# Dreiertisch (Stufe 2)
+
+Das Solospiel oben bleibt unverändert, als Startpunkt und Vergleich. Neue Dateien: `tisch_engine.py`, `tisch_fitness.py`, `tisch_evolution.py`, `zeige_tisch.py`.
+
+## Regeln
+- 3 Spieler, ein Stapel, eine gemeinsame Ablage. Sitz 0 beginnt, dann reihum. Kein gedachter Mitspieler mehr.
+- Beim Tausch kommt die alte Karte auf die Ablage. Entsteht ein Dreier, liegt danach eine Karte des Dreiers oben (sie wird nach der Tauschkarte abgelegt).
+- Hat ein Spieler nach seinem Zug nichts mehr verdeckt, beendet er die Runde. Die beiden anderen haben noch genau je einen Zug (nach einem Ende im 25. Zug kann das ein 26. sein).
+- Danach werden alle Karten aufgedeckt. Auch dabei entstehende Dreier werden entfernt.
+- Der Beender verdoppelt seine Punkte, wenn er nicht allein die niedrigste Punktzahl hat (Gleichstand zählt als „nicht allein“). Verdoppelt werden nur positive Punkte.
+- **Zugzwang:** Hat nach 25 Zügen je Spieler niemand beendet, ist die Runde vorbei („Stillstand“), und alle drei bekommen in der Fitness 20 Strafpunkte. Sonst gibt es keine Strafe für verdeckte Karten.
+
+## Eingaben: 79
+Die 77 bisherigen in derselben Reihenfolge, dann für alle Zeilen einer Entscheidung gleich:
+- 78. Zahl: kleinste Zahl verdeckter Karten bei einem der beiden Gegner ÷ 12
+- 79. Zahl: 1, wenn die letzte Runde läuft (ein Gegner hat beendet), sonst 0
+Weitere Angaben über die Gegner bekommt das Netz nicht.
+
+## tisch_engine.py
+- `make_table_rounds(n, rng) -> TableRounds(decks (n, 150), open_slots (n, 3, 2))`. Karten 0-11 Sitz 0, 12-23 Sitz 1, 24-35 Sitz 2, 36 erste Ablage, dann der Reihe nach (höchstens 77 weitere, reicht immer).
+- `TableGames(rounds)`: `values`, `visible` (G, 3, 12), `discard`, `drawn`, `deck_pos`, `player` (G,), `turns` (G, 3), `finisher` (G,) mit -1 für niemand, `done`, `need_play`.
+- `draw(choice)`, `play(choice)` wie beim Solospiel, immer für den Spieler am Zug.
+- `pressure() -> (G, 2)`: die 78. und 79. Zahl aus Sicht des Spielers am Zug.
+- `raw_scores() -> (G, 3)` ohne Verdopplung, `scores() -> (G, 3)` mit Verdopplung, beide erst nach Spielende gültig.
+
+## net.py
+- `GENOME_DIM_TISCH = 2593`. `add_pressure(genomes (B, 2529)) -> (B, 2593)`: neue Gewichte 0, spielt also exakt wie vorher.
+- `scores` funktioniert mit 77 und 79 Eingaben, `FastNet` bekommt den Druck als zusätzliches Argument.
+
+## tisch_fitness.py
+- `play_table(genomes, seats, rounds) -> dict`: `seats (G, 3)` = Index in `genomes` für jeden Sitz. Ergebnis je (G, 3): `score`, `raw`, `turns`; je (G,): `finisher` (-1 bei Stillstand).
+- `play_table_simple(choosers, rounds, record=False)`: der einfache Weg mit drei Funktionen `choose(X, legal)`, auch für `rule_bot` und `random_bot`.
+- `evaluate_against(genomes, pool, opponents, rounds) -> dict`: Jeder Kandidat spielt dieselben R Runden gegen dieselben Gegner. `pool (P, 2593)`, `opponents (R, 2)` = Index im Pool, reihum auf die beiden freien Sitze. Kandidat in Runde r auf Sitz r % 3. Ergebnis für den Kandidaten je (B, R): `score`, `raw`, `won` (allein die niedrigste Endpunktzahl; Gleichstand anteilig), `finished`, `stalemate`, `turns`.
+- `fitness = 100 - mean(score + 20 * stalemate)`.
+
+## tisch_evolution.py
+- `python neustart/tisch_evolution.py --generations N --seed S --out DATEI [--start neustart/bots_trainiert/bester_bot.npz]`
+- Start: Population aus dem Solo-Bot (eine unveränderte Kopie, 99 mutierte), Evolution sonst wie bisher.
+- Gegner kommen aus einem Pool: aktuelle Elite, alle 20 Generationen ein eingefrorener bester Bot (höchstens 10, die jüngsten) und der Solo-Bot. Pro Generation für alle Kandidaten dieselben.
+- Validierung auf eigenen festen Runden gegen feste Gegner (zwei Solo-Bots). Testrunden (`TABLE_TEST_ROUNDS`, 1.000 feste Runden) nie zur Auswahl.
