@@ -13,6 +13,7 @@ body{margin:0;min-height:100%;color-scheme:dark;background:#17418f radial-gradie
 main{max-width:520px;margin:auto;padding:8px 16px 28px;display:grid;gap:10px}
 header{display:flex;align-items:center;gap:8px}
 h1{font-size:20px;line-height:1.1;margin:0;flex:1;font-weight:600}
+h1 small{display:block;font-size:13px;font-weight:500;margin-top:3px;color:#b9cbee}
 button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
 button:focus-visible,summary:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .knopf{min-height:44px;padding:0 14px;border-radius:12px;background:#0f2f6d;font-size:15px}
@@ -70,7 +71,7 @@ details p{margin:0 0 12px}
 <body>
 <main>
   <header>
-    <h1>Skyjo gegen Bots</h1>
+    <h1>Skyjo gegen Bots<small id="botname"></small></h1>
     <button class="knopf" id="tempo"></button>
     <button class="knopf" id="neu">Neu</button>
   </header>
@@ -107,7 +108,7 @@ details p{margin:0 0 12px}
 <script>
 {
 const S = Spiel, genom = S.ladeBot(BOT), $ = id => document.getElementById(id);
-const NAMEN = ['Du', 'Ida', 'Otto'], SPEICHER = 'skyjo-partie-1', ARCHIV = 'skyjo-runden-1', BOTNAME = 'tisch_bot_spalten', ENDE_AB = 100;
+const NAMEN = ['Du', 'Ida', 'Otto'], SPEICHER = 'skyjo-partie-1', ARCHIV = 'skyjo-runden-1', ENDE_AB = 100;
 let P;                      // Partie: {r: Runde, gesamt, nr, beginnt, schnell, gewertet}
 let modus = '';             // was der Mensch gerade gewählt hat: '', 'ablage' oder 'abwerfen'
 let frage = -1;             // verdeckte Karte, bei der noch offen ist: tauschen oder aufdecken
@@ -217,6 +218,7 @@ function zeigeTipp() {
 }
 
 // --- Zeichnen ---------------------------------------------------------------
+$('botname').textContent = `Bot: ${BOTNAME.replace('tisch_bot_', '').replace(/^./, c => c.toUpperCase())}, ${BOTSTAND}`;
 const blick = () => (schau ? schau.r : P.r);
 function brett(p, klickbar) {
   const r = blick();

@@ -1,6 +1,7 @@
 """Schreibt ein trainiertes Spaltennetz als bot.js für die Handyversion.
 Start: python neustart/handy/bot_exportieren.py [BOT.npz]"""
 import base64
+import datetime
 import sys
 from pathlib import Path
 
@@ -16,4 +17,5 @@ if len(genome) != COLUMN_GENOME:
 text = base64.b64encode(genome.astype("<f4").tobytes()).decode()
 (HERE / "bot.js").write_text(f"// {path.name}, {COLUMN_GENOME} Gewichte als float32, erzeugt von bot_exportieren.py\n"
                              f"const BOT = '{text}';\n"
+                             f"const BOTNAME = '{path.stem}', BOTSTAND = '{datetime.date.today():%d.%m.%Y}';\n"
                              "if (typeof module !== 'undefined') module.exports = BOT;\n")
