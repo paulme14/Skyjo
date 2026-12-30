@@ -245,4 +245,23 @@ Pauls Idee: Hat der Spieler direkt vor mir dieselbe hohe Karte offen wie ich, ka
 
 **Von Hand** (12.000 Runden): Ein fester Bonus für ein Paar, dessen dritte Karte beim Vorspieler liegt, bringt 0,3 +- 0,2 Prozentpunkte Rundensiege. Derselbe Bonus für einzelne Karten schadet.
 
-**Ergebnis:** Bester Bot bleibt `tisch_bot_spalten.npz`. Die Eingaben bleiben im Code, der Bot nutzt sie nicht. Messdaten: `/mnt/project-files/neustart/messung_vorspieler/`.
+**Ergebnis:** Kein besserer Bot. Die Eingaben bleiben im Code, die besten Bots nutzen sie nicht (auch nicht in Stufe 8). Messdaten: `/mnt/project-files/neustart/messung_vorspieler/`.
+
+## Stufe 8: ausführliches Training (30.12.2026)
+
+Bester Bot: `bots_trainiert/tisch_bot_profi.npz`, er spielt jetzt in der App.
+
+**Schneller Weg** (`schnell.c`, `schnell.py`): der Dreiertisch in C, 11- bis 16-mal so schnell wie NumPy, nur für Spaltennetze und Regelbots. Er ist freiwillig und braucht gcc oder clang. `test_schnell.py` vergleicht ihn Runde für Runde mit dem NumPy-Weg (15.000 von 15.000 gleich).
+
+**Training** (`schnell_training.py`): 400 Bots mit je 1.000 Runden pro Generation (vorher 100 mit je 600), 300 Generationen, Gegner ist auch `tisch_bot_spalten`. Ein Lauf dauert auf einem Kern etwa eine Stunde.
+Aufruf für den besten Bot: `schnell_training.py --seed 1 --ohne-vorspieler`
+
+| 100.000 frische Runden | Runden gewonnen gegen 2 tisch_bot_spalten | Partien bis 100 (nachgestellt) | Punktabstand | Runden gegen 2 Regelbots |
+|---|---|---|---|---|
+| tisch_bot_spalten | 33,4 % | 33,2 % | 0,0 | 48,5 % |
+| A: von null, ohne Vorspieler (**profi**) | 34,2 % | 37,6 % | 0,6 | 50,3 % |
+| B: von null, mit Vorspieler | 31,6 % | 31,0 % | -0,4 | 47,2 % |
+| C: von tisch_bot_spalten aus, ohne Vorspieler | 34,6 % | 38,0 % | 0,7 | 50,3 % |
+| D: von tisch_bot_spalten aus, mit Vorspieler | 34,5 % | 37,9 % | 0,6 | 50,2 % |
+
+A, C und D sind gleich stark. Gewählt wurde A nach den Validierungsrunden. Ab etwa Generation 250 stieg die Kurve kaum noch. Das spricht dafür, dass dieses Netz mit diesen Eingaben nahe an seiner Grenze ist.

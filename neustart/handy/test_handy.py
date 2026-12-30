@@ -30,7 +30,7 @@ console.log(JSON.stringify(runden.map(([karten, offen]) => {
 })));
 """
 
-bot = load_table_bot(HERE.parent / "bots_trainiert" / "tisch_bot_spalten.npz")
+bot = load_table_bot(HERE.parent / "bots_trainiert" / "tisch_bot_profi.npz")
 rounds = make_table_rounds(N, np.random.default_rng(99))
 want = play_table(bot[None], np.zeros((N, 3), dtype=int), rounds)
 data = json.dumps([[d.tolist(), o.tolist()] for d, o in zip(rounds.decks, rounds.open_slots)])

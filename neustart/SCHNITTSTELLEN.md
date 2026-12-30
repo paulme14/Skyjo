@@ -129,3 +129,7 @@ Alle vier Spalten nutzen dieselben Gewichte. Netzscore = Summe über die Spalten
 - Folge: Vertauscht man Spalten oder Karten innerhalb einer Spalte, bleiben die Netzscores bis auf Rundung gleich.
 - `play_table`, `evaluate_against`: `genomes` bzw. `pool` dürfen Listen aus Arrays verschiedener Netze sein, durchnummeriert über alle Gruppen. `load_table_bot` lädt beide Netzarten.
 - `spalten_evolution.py`: `train(generations, seed, out, start, workers, rounds, rule_bots, sigma_start)`, Fitness `partie`, Kinder aus der Mitte (Durchschnitt der 20 besten) mit einer unveränderten Kopie. Gleicher Seed, gleiches Ergebnis, unabhängig von der Zahl der Prozesse. Eine neue Mitte entsteht nach jeder Generation, validiert werden Mitte und Elite.
+
+## Schneller Weg in C (Stufe 8)
+- `schnell.py`: `play_table(genomes, seats, rounds)` wie in `tisch_fitness.py`, nur Spaltennetze (B, 992) und `RULE_BOT`. Übersetzt `schnell.c` beim ersten Aufruf. Ändern sich die Regeln oder das Spaltennetz, muss `schnell.c` mitgeändert werden, `test_schnell.py` merkt es.
+- `schnell_training.py`: `train(generations, seed, out, start, rounds, population, rule_bots, sigma_start, before)`. `before=False` lässt die Gewichte zum Vorspieler bei 0.
