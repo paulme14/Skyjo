@@ -2,13 +2,14 @@
 
 Fitness = 100 - Mittel aus eigenen Punkten und Strafpunkten. 20 Strafpunkte gibt
 es für alle drei, wenn nach 25 Zügen niemand beendet hat ("Stillstand").
+Mit dem Ziel "siege" ist die Fitness stattdessen der Anteil gewonnener Runden in Prozent.
 """
 import numpy as np
 
 from bots import rule_draw_scores, rule_play_scores
 from encoding import encode_draw, encode_play, legal_draw, legal_play
 from fitness import play_to_end
-from net import FastNet, add_pressure, backlog, best_legal
+from net import FastNet, add_pressure, backlog, best_legal, outlook
 from tisch_engine import NOBODY, PLAYERS, TableGames, TableRounds, make_table_rounds
 
 STALEMATE_PENALTY = 20
@@ -21,15 +22,16 @@ TABLE_TEST_ROUNDS = make_table_rounds(1000, np.random.default_rng(20_261_230))
 
 
 def load_table_bot(path):
-    """Lädt ein Genom (2625,). Solo- und ältere Tisch-Bots werden mit 0 aufgefüllt."""
+    """Lädt ein Genom (2945,). Solo- und ältere Tisch-Bots werden mit 0 aufgefüllt."""
     return add_pressure(np.load(path)["genome"][None])[0]
 
 
-def add_table_inputs(X, visible, pressure):
-    """X (G, Züge, 77) -> (G, Züge, 80): schnellster Gegner, letzte Runde, Rückstand."""
-    same_for_all = np.repeat(pressure[:, None], X.shape[1], axis=1)
-    return np.concatenate([X, same_for_all, backlog(visible, pressure, X.shape[1])[..., None]],
-                          axis=2)
+def add_table_inputs(X, values, visible, card, pressure, rivals):
+    """X (G, Züge, 77) -> (G, Züge, 90): Gegner, letzte Runde, Rückstand, Ausblick (10)."""
+    options = X.shape[1]
+    same_for_all = np.repeat(pressure[:, None], options, axis=1)
+    return np.concatenate([X, same_for_all, backlog(visible, pressure, options)[..., None],
+                           outlook(values, visible, card, pressure, rivals, options)], axis=2)
 
 
 def _result(games):
@@ -54,8 +56,9 @@ def play_table(genomes, seats, rounds):
         n = np.flatnonzero(bots != RULE_BOT)
         if len(n):
             net_scores = net.draw_scores if phase == "draw" else net.play_scores
+            g = active[n]
             choice[n] = best_legal(net_scores(bots[n], values[n], visible[n], card[n],
-                                              games.pressure()[active[n]]), legal[n])
+                                              games.pressure()[g], games.rivals()[g]), legal[n])
         r = np.flatnonzero(bots == RULE_BOT)
         if len(r):
             rule_scores = rule_draw_scores if phase == "draw" else rule_play_scores
@@ -72,7 +75,7 @@ def play_table(genomes, seats, rounds):
 def play_table_simple(choosers, rounds, record=False):
     """Wie `play_table`, aber mit drei Funktionen `choose(X, legal)`, eine je Sitz.
 
-    X hat 80 Eingaben: die 77 vom Solospiel und die drei aus `add_table_inputs`.
+    X hat 90 Eingaben: die 77 vom Solospiel und die 13 aus `add_table_inputs`.
     Mit `record=True` zusätzlich `history`, eine Liste aller Entscheidungen.
     """
     history = []
@@ -87,7 +90,8 @@ def play_table_simple(choosers, rounds, record=False):
             values, visible = games.values[g, seat], games.visible[g, seat]
             pressure = games.pressure()[g]
             X, legal = encode(values, visible, card[mine])
-            choice[mine] = choose(add_table_inputs(X, visible, pressure), legal)
+            choice[mine] = choose(add_table_inputs(X, values, visible, card[mine], pressure,
+                                                    games.rivals()[g]), legal)
             if record:
                 history.append({"phase": phase, "games": g, "player": seat,
                                 "turn": games.turns[g, seat], "values": values,
@@ -108,11 +112,11 @@ def play_table_simple(choosers, rounds, record=False):
 def evaluate_against(genomes, pool, opponents, rounds):
     """Jeder Kandidat spielt dieselben R Runden gegen dieselben Gegner.
 
-    pool (P, 2625): mögliche Gegner, opponents (R, 2): Index im Pool
+    pool (P, 2945): mögliche Gegner, opponents (R, 2): Index im Pool
     oder RULE_BOT.
     In Runde r sitzt der Kandidat auf Sitz r % 3, `opponents[r, 0]` direkt nach ihm,
     `opponents[r, 1]` danach. Rückgabe für den Kandidaten, je (B, R): `score`, `raw`,
-    `won` (Gleichstand anteilig), `finished`, `stalemate`, `turns`.
+    `won` (Gleichstand anteilig), `finished`, `stalemate`, `turns`, `rival_score` (Mittel der Gegner).
     """
     if len(genomes) > BLOCK:
         parts = [evaluate_against(genomes[i:i + BLOCK], pool, opponents, rounds)
@@ -134,9 +138,20 @@ def evaluate_against(genomes, pool, opponents, rounds):
     own = {name: result[name].reshape(b, r, PLAYERS)[:, table, own_seat]
            for name in ("score", "raw", "won", "turns")}
     finisher = result["finisher"].reshape(b, r)
-    return own | {"finished": finisher == own_seat, "stalemate": finisher == NOBODY}
+    table_points = result["score"].sum(axis=1).reshape(b, r)
+    return own | {"finished": finisher == own_seat, "stalemate": finisher == NOBODY,
+                  "rival_score": (table_points - own["score"]) / (PLAYERS - 1)}
 
 
-def fitness(result):
-    """100 - mittlere Punkte samt Strafpunkten über die letzte Achse (die Runden)."""
-    return 100 - (result["score"] + STALEMATE_PENALTY * result["stalemate"]).mean(axis=-1)
+def fitness(result, ziel="punkte"):
+    """Über die letzte Achse, die Runden.
+
+    punkte: 100 - mittlere Punkte samt Strafpunkten.
+    siege:  Anteil gewonnener Runden in Prozent, bei Stillstand gewinnt niemand.
+    partie: 100 + Punkte der Gegner - eigene Punkte, samt Strafpunkten. Eine Partie bis
+            100 Punkte gewinnt, wer über viele Runden weniger Punkte sammelt als die anderen.
+    """
+    if ziel == "siege":
+        return 100 * (result["won"] * ~result["stalemate"]).mean(axis=-1)
+    fit = 100 - (result["score"] + STALEMATE_PENALTY * result["stalemate"]).mean(axis=-1)
+    return fit + result["rival_score"].mean(axis=-1) if ziel == "partie" else fit

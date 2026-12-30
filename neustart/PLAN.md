@@ -185,3 +185,27 @@ Die App speichert jede beendete Runde mit allen Zügen und Pauls Notizen in der 
 `node neustart/handy/analyse.js RUNDEN.json [Proben] [Spieler]` spielt jeden möglichen Zug viele Male mit neu verteilten unbekannten Karten zu Ende und zeigt, wie viele Punkte der gespielte Zug kostet. `--selbst N` lässt den Bot gegen sich selbst spielen. Die Kosten gelten unter der Annahme, dass danach alle wie der Bot weiterspielen. `test_analyse.js` prüft Aufzeichnung und Auswertung.
 
 Erster Befund (rund 20.000 Runden des Bots gegen sich selbst): In 38 % der Runden zählen die Punkte des Beenders doppelt. Das kostet im Schnitt 1,3 der 12,9 Punkte je Spieler und Runde. Viele der teuersten Züge decken die letzten Karten auf, obwohl Warten besser wäre. Das Netz sieht die Punkte der Gegner nicht.
+
+## Stufe 5: aufs Gewinnen trainieren (30.12.2026)
+
+Pauls Wunsch: Der Bot soll gewinnen, nicht nur wenige Punkte haben. Bester Bot: `bots_trainiert/tisch_bot_sieg.npz`, er spielt jetzt in der App.
+
+**Neue Eingaben (zehn, am Tisch jetzt 90):** je Spalte, ob dort zwei gleiche offene Karten liegen und welchen Wert sie haben, dazu ob der Zug die Runde beendet und wie groß dann der geschätzte Vorsprung ist (verdeckte Karten zählen 5).
+
+**Ziel:** Zuerst zählte der Anteil gewonnener Runden (`--ziel siege`). Diese Bots gewannen 40 % der Runden, sammelten aber mehr Punkte (rund 17 statt 13) und gewannen weniger ganze Partien bis 100 Punkte. Deshalb zählt jetzt der Punktabstand zu den Gegnern (`--ziel partie`). Damit steigen beide Quoten.
+
+**Lernen:** Alle Kinder stammen vom Durchschnitt der 20 besten Bots (`--mitteln`), das lernte deutlich schneller als einzelne Eltern.
+
+Aufruf: `tisch_evolution.py --start bots_trainiert/tisch_bot_lang.npz --regelbots 0.3 --mitteln --sigma 0.04 --runden 800 --generations 121 --ziel partie --ausblick --seed 3`
+
+| Auf frischen Runden | tisch_bot_lang | tisch_bot_sieg |
+|---|---|---|
+| Runden gewonnen gegen 2 tisch_bot_lang (15.000) | 33,7 % | 42,8 % |
+| Partien bis 100 gewonnen (daraus nachgestellt) | 33,9 % | 57,9 % |
+| Punkte pro Runde dabei | 12,8 | 11,1 |
+| Runden gewonnen gegen 2 Solo-Bots (6.000) | 34,2 % | 43,0 % |
+| Runden gewonnen gegen 2 Regelbots (6.000) | 31,4 % | 36,9 % |
+
+Drei Startwerte mit den neuen Eingaben: 38,0 bis 41,8 % Rundensiege. Derselbe Lauf ohne die neuen Eingaben (ein Startwert): 32,8 %, also kein Fortschritt.
+
+**Offen:** Im letzten Zug ist weiter etwa jeder achte Tausch offener Karten nicht der beste (vorher jeder zehnte). Vermutliche Ursache: Das Netz lernt jede Spalte einzeln, obwohl alle vier gleich sind. Nächste Idee: gemeinsame Gewichte für alle Spalten. Das macht das Netz auch kleiner.

@@ -16,7 +16,12 @@ const MAX_ZUEGE = 60, STILLSTAND = 20;
 // --- Schneller Bot -----------------------------------------------------------
 // Gleiche Entscheidungen wie S.botZug, aber der Beitrag einer Spalte zu den 32 Neuronen
 // wird nur einmal je Spaltenbild berechnet. selbsttest() vergleicht beide Wege.
-const N = 32, BIAS = 80 * N, AUS = BIAS + N, ZU = 15, WEG = 16, spalten = new Array(4 * 4913);
+const N = 32, BIAS = 90 * N, AUS = BIAS + N, ZU = 15, WEG = 16, spalten = new Array(4 * 4913);
+// Beitrag eines Paares (genau zwei gleiche offene Karten) in Spalte c zu Neuron h.
+function paar(c, a, b, d, h) {
+  const k = a === b || a === d ? a : b === d ? b : ZU;
+  return k < ZU ? g[(80 + 2 * c) * N + h] + (k - 2) / 12 * g[(81 + 2 * c) * N + h] : 0;
+}
 function spalte(c, a, b, d) {
   const nr = (c * 17 + a) * 289 + b * 17 + d;
   if (spalten[nr]) return spalten[nr];
@@ -25,7 +30,7 @@ function spalte(c, a, b, d) {
   for (let h = 0; h < N; h++) {
     let summe = 0;
     for (const k of [a, b, d]) { v[h] += g[(c * 19 + k) * N + h] / 3; if (k < 15) summe += k - 2; }
-    v[h] += summe / 36 * g[(c * 19 + 18) * N + h];
+    v[h] += summe / 36 * g[(c * 19 + 18) * N + h] + paar(c, a, b, d, h);
   }
   return (spalten[nr] = v);
 }
@@ -41,11 +46,16 @@ function schnellerZug(r) {
   summe.fill(0);
   for (const v of voll) for (let h = 0; h < N; h++) summe[h] += v[h];
   for (let h = 0; h < N; h++) summe[h] += g[BIAS + h] + gegner / 12 * g[77 * N + h] + letzte * g[78 * N + h];
-  const bewerte = (alt, neu, offen, unbekannt) => {
+  // Beendet ein Zug die Runde (nur bei einer verdeckten Karte), zählt der Vorsprung.
+  const kannEnden = zu === 1 && !letzte, eigen = kannEnden ? S.summeOffen(r, p) : 0;
+  let rivale = Infinity;
+  if (kannEnden) for (let q = 0; q < 3; q++) if (q !== p) rivale = Math.min(rivale, S.summeOffen(r, q) + 5 * S.verdeckt(r, q));
+  const bewerte = (alt, neu, offen, unbekannt, vorsprung = null) => {
     const rueck = Math.max(0, offen - gegner) / 12;
     let y = g[AUS + N];
     for (let h = 0; h < N; h++) {
-      const a = summe[h] + rueck * g[79 * N + h] + (neu ? neu[h] - alt[h] : 0) + (unbekannt ? g[76 * N + h] : 0);
+      const a = summe[h] + rueck * g[79 * N + h] + (neu ? neu[h] - alt[h] : 0) + (unbekannt ? g[76 * N + h] : 0)
+        + (vorsprung === null ? 0 : g[88 * N + h] + vorsprung / 36 * g[89 * N + h]);
       if (a > 0) y += a * g[AUS + h];
     }
     return y;
@@ -55,7 +65,13 @@ function schnellerZug(r) {
     if (!offen) code[s] = k;
     const neu = offen ? spalteAuf(c, s) : spalte(c, code[c], code[c + 4], code[c + 8]);
     code[s] = vorher;
-    const y = bewerte(voll[c], neu, zu - (vorher === ZU ? 1 : 0), false);
+    let vorsprung = null;
+    if (kannEnden && vorher === ZU) {
+      const andere = [c, c + 4, c + 8].filter(i => i !== s).map(i => code[i]);
+      const dreier = !offen && andere[0] === k && andere[1] === k;
+      vorsprung = rivale - (offen ? eigen + 5 : eigen + (k - 2) * (dreier ? -2 : 1));
+    }
+    const y = bewerte(voll[c], neu, zu - (vorher === ZU ? 1 : 0), false, vorsprung);
     if (y > best) { best = y; art = a; slot = s; }
   };
   const ziehen = r.phase === 'ziehen', karte = (ziehen ? S.oben(r) : r.gezogen) + 2;
@@ -74,7 +90,7 @@ function spalteAuf(c, slot) {
     for (let h = 0; h < N; h++) {
       let su = 0;
       for (const k of rest) { v[h] += g[(c * 19 + k) * N + h] / 3; if (k < 15) su += k - 2; }
-      v[h] += g[(c * 19 + 17) * N + h] + su / 36 * g[(c * 19 + 18) * N + h];
+      v[h] += g[(c * 19 + 17) * N + h] + su / 36 * g[(c * 19 + 18) * N + h] + paar(c, rest[0], rest[1], -1, h);
     }
     auf.set(nr, v);
   }

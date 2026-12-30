@@ -3,7 +3,7 @@
 const Spiel = (() => {
   const ZU = 0, OFFEN = 1, WEG = 2;                 // Zustand eines Slots
   const SPIELER = 3, SLOTS = 12, SPALTEN = 4;
-  const NEURONEN = 32, EINGABEN = 80;
+  const NEURONEN = 32, EINGABEN = 90;
 
   const reihe = n => Array.from({ length: n }, (_, i) => i);
   const zufall = n => Math.floor(Math.random() * n);
@@ -111,7 +111,7 @@ const Spiel = (() => {
   }
 
   // --- Bot -----------------------------------------------------------------
-  // Genom: 80 x 32 Eingabegewichte, 32 Bias, 32 Ausgabegewichte, 1 Bias.
+  // Genom: 90 x 32 Eingabegewichte, 32 Bias, 32 Ausgabegewichte, 1 Bias.
   function ladeBot(base64) {
     const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
     return new Float32Array(bytes.buffer);
@@ -127,11 +127,11 @@ const Spiel = (() => {
     return summe;
   }
 
-  // Das eigene Board nach einem Zug als 80 Zahlen. Verdeckte Werte werden nie gelesen.
+  // Das eigene Board nach einem Zug als 90 Zahlen. Verdeckte Werte werden nie gelesen.
   // karte: kommt auf slot. karte = null und slot >= 0: slot wird aufgedeckt. slot = -1: nichts.
   function eingaben(r, slot, karte, unbekannt) {
     const p = r.dran, x = new Float32Array(EINGABEN);
-    let zu = 0;
+    let zu = 0, eigene = 0;
     for (let c = 0; c < SPALTEN; c++) {
       const z = Array(18).fill(0);                  // 15 Werte, verdeckt, entfernt, aufgedeckt
       for (const i of [c, c + 4, c + 8]) {
@@ -146,12 +146,19 @@ const Spiel = (() => {
       for (let k = 0; k < 17; k++) x[c * 19 + k] = z[k] / 3;
       x[c * 19 + 17] = z[17];
       x[c * 19 + 18] = summe / 36;
+      const paar = z.slice(0, 15).indexOf(2);
+      if (paar >= 0) { x[80 + 2 * c] = 1; x[81 + 2 * c] = (paar - 2) / 12; }
+      eigene += summe + 5 * z[17];                  // eine unbekannte Karte zählt 5
     }
     const schnellster = Math.min(...reihe(SPIELER).filter(q => q !== p).map(q => verdeckt(r, q)));
     x[76] = unbekannt ? 1 : 0;
     x[77] = schnellster / 12;
     x[78] = r.beender >= 0 ? 1 : 0;
     x[79] = Math.max(0, zu - schnellster) / 12;
+    if (slot >= 0 && zu === 0 && r.beender < 0) {   // der Zug beendet die Runde: wie groß ist der Vorsprung?
+      const gegner = Math.min(...reihe(SPIELER).filter(q => q !== p).map(q => summeOffen(r, q) + 5 * verdeckt(r, q)));
+      x[88] = 1; x[89] = (gegner - eigene) / 36;
+    }
     return x;
   }
 

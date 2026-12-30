@@ -31,7 +31,7 @@ def inputs(games, encode, card):
     rows = np.arange(len(games.player))
     values, visible = games.values[rows, games.player], games.visible[rows, games.player]
     X, legal = encode(values, visible, card)
-    return fit.add_table_inputs(X, visible, games.pressure()), legal
+    return fit.add_table_inputs(X, values, visible, card, games.pressure(), games.rivals()), legal
 
 
 def test_by_hand():
@@ -56,7 +56,7 @@ def test_by_hand():
     card = np.full(len(cases), 12)
     X, _ = inputs(games, encode_draw, card)
     Y, _ = inputs(games, encode_play, card)
-    assert X.shape == (8, 13, 80) and Y.shape == (8, 24, 80)
+    assert X.shape == (8, 13, 90) and Y.shape == (8, 24, 90)
     for g, (a, me, c, last, opened, closed) in enumerate(cases):
         near = np.isclose(X[g, [0, 11, 12], 79] * 12, [opened, closed, opened])
         assert near.all(), (cases[g], X[g, [0, 11, 12], 79] * 12)       # tauschen, tauschen, ziehen
@@ -104,7 +104,8 @@ def test_all_rows_against_reference():
 
 
 def test_no_hidden_values():
-    """Verdeckte Karten und alle Kartenwerte der Gegner ändern weder Eingabe noch Netzscores."""
+    """Verdeckte Karten ändern weder Eingabe noch Netzscores. Offene Karten der Gegner
+    ändern nur die 90. Zahl (Vorsprung), und die nur bei Zügen, die die Runde beenden."""
     rng = np.random.default_rng(6)
     n = 500
     games = TableGames(make_table_rounds(n, rng))
@@ -119,18 +120,27 @@ def test_no_hidden_values():
     def everything():
         values, visible = games.values[rows, games.player], games.visible[rows, games.player]
         return [*inputs(games, encode_draw, card), *inputs(games, encode_play, card),
-                fast.draw_scores(who, values, visible, card, games.pressure()),
-                fast.play_scores(who, values, visible, card, games.pressure())]
+                fast.draw_scores(who, values, visible, card, games.pressure(), games.rivals()),
+                fast.play_scores(who, values, visible, card, games.pressure(), games.rivals())]
     before = everything()
-    secret = ~own | (games.visible != 1)
-    games.values[secret] = rng.integers(-2, 13, secret.sum())
-    # Auch welche Karten der Gegner offen liegen, ist egal, nur die Anzahl zählt
-    mixed = rng.permuted(games.visible, axis=2)
-    games.visible[:] = np.where(own, games.visible, mixed)
     legal = [before[1], before[3]]
+    secret = games.visible != 1
+    games.values[secret] = rng.integers(-2, 13, secret.sum())
     for i, (a, b) in enumerate(zip(before, everything())):
         ok = np.ones_like(a, bool) if i < 4 else legal[i - 4]
         assert (a[ok] == b[ok]).all(), i
+    # Welche Karten der Gegner offen liegen, zählt sonst nicht, nur die Anzahl
+    games.values[~own] = rng.integers(-2, 13, (~own).sum())
+    mixed = rng.permuted(games.visible, axis=2)
+    games.visible[:] = np.where(own, games.visible, mixed)
+    after = everything()
+    for k in (0, 1):
+        X, Y, ok = before[2 * k], after[2 * k], legal[k]
+        ends = X[..., 88] == 1
+        assert (X[..., :89] == Y[..., :89])[ok].all() and (ends & ok).any()
+        assert (X[..., 89] == Y[..., 89])[ok & ~ends].all()
+        assert (before[2 * k + 1] == after[2 * k + 1]).all()
+        assert (before[4 + k] == after[4 + k])[ok & ~ends].all()
 
 
 # ---------------------------------------------------------------- Netze
@@ -202,7 +212,7 @@ class Recorder(TableGames):
         super().play(choice)
 fit.TableGames = Recorder
 genomes = np.stack([fit.load_table_bot(p) for p in sys.argv[2:]])
-assert genomes.shape == (3, 2593 if OLD else 2625)
+assert genomes.shape == (3, 2593 if OLD else 2945)
 seats = np.random.default_rng(1).integers(-1, 3, (1500, 3))
 seats[:300] = np.arange(300)[:, None] % 3
 result = fit.play_table(genomes, seats, make_table_rounds(1500, np.random.default_rng(2)))
@@ -221,9 +231,9 @@ def test_old_bots_play_as_before():
     for path in paths:                                  # aufgefüllt wird nur mit Nullen
         genome, full = np.load(path)["genome"], fit.load_table_bot(path)
         inputs_ = (len(genome) - 65) // 32
-        assert inputs_ in (77, 79) and full.shape == (2625,)
-        assert (full[:inputs_ * 32] == genome[:inputs_ * 32]).all() and (full[2560:] == genome[-65:]).all()
-        assert (full[inputs_ * 32:2560] == 0).all()
+        assert inputs_ in (77, 79) and full.shape == (2945,)
+        assert (full[:inputs_ * 32] == genome[:inputs_ * 32]).all() and (full[2880:] == genome[-65:]).all()
+        assert (full[inputs_ * 32:2880] == 0).all()
         assert (net.add_pressure(full[None])[0] == full).all()
 
 
@@ -245,8 +255,8 @@ def test_druck_gegner_is_the_old_training():
     with folder:
         a, b = ({k: v for k, v in np.load(x / "a.npz").items()} for x in (old, new))
         logs = [[line.split(",") for line in (x / "a.csv").read_text().splitlines()] for x in (old, new)]
-    assert a["genome"].shape == (2593,) and b["genome"].shape == (2625,)
-    assert (np.insert(a.pop("genome"), [79 * 32] * 32, 0) == b.pop("genome")).all() and a == b
+    assert a["genome"].shape == (2593,) and b["genome"].shape == (2945,)
+    assert (np.insert(a.pop("genome"), [79 * 32] * (11 * 32), 0) == b.pop("genome")).all() and a == b
     seconds = logs[0][0].index("seconds")
     for x, y in zip(*logs, strict=True):
         assert x[:seconds] + x[seconds + 1:] == y[:seconds] + y[seconds + 1:]
@@ -280,7 +290,7 @@ def test_unused_column_stays_zero():
         for druck, unused, used in ((None, COL78, COL80), ("rueckstand", COL78, COL80),
                                     ("gegner", COL80, COL78)):
             best, populations, others = fake_training(druck, start)
-            assert len(populations) == 25 and best.shape == (2625,)
+            assert len(populations) == 25 and best.shape == (2945,)
             for genomes in (*populations, *others, best[None]):
                 assert (genomes[:, unused] == 0).all(), druck
             first = full.copy()
@@ -324,7 +334,7 @@ def test_command_line():
                 pass
     finally:
         sys.argv = old
-    assert [call[-1] for call in seen] == ["rueckstand", "gegner", "rueckstand"]
+    assert [call[6] for call in seen] == ["rueckstand", "gegner", "rueckstand"]
 
 
 if __name__ == "__main__":

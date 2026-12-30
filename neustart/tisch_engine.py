@@ -10,6 +10,7 @@ import numpy as np
 
 from encoding import NUM_SLOTS
 from engine import CARDS, MAX_TURNS, Games, remove_triples
+from net import UNKNOWN_POINTS
 
 PLAYERS = 3
 NOBODY = -1
@@ -49,7 +50,7 @@ class TableGames(Games):
         return games, self.player[games]
 
     def pressure(self):
-        """(G, 2) aus Sicht des Spielers am Zug, alles was er über die Gegner weiß.
+        """(G, 2) aus Sicht des Spielers am Zug, der Zugzwang.
 
         Die 80. Eingabe, der Rückstand, entsteht daraus je Zug (`backlog` in net.py).
 
@@ -60,6 +61,13 @@ class TableGames(Games):
         hidden[self.games, self.player] = NUM_SLOTS     # sich selbst nicht mitzählen
         return np.stack([hidden.min(axis=1) / NUM_SLOTS, self.finisher != NOBODY],
                         axis=1).astype(np.float32)
+
+    def rivals(self):
+        """(G,) geschätzte Punkte des besseren Gegners: offene Summe + 5 je verdeckter Karte."""
+        points = np.where(self.visible == 1, self.values, 0).sum(axis=2, dtype=np.float32)
+        points += UNKNOWN_POINTS * (self.visible == 0).sum(axis=2)
+        points[self.games, self.player] = np.inf        # sich selbst nicht mitzählen
+        return points.min(axis=1)
 
     def raw_scores(self):
         """Punkte (G, 3) ohne Verdopplung, erst nach Spielende gültig."""

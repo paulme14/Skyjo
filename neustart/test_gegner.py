@@ -74,7 +74,7 @@ def test_rule_bot_by_hand():
 
 
 def test_rule_bot_against_loops():
-    """rule_bot und der schnelle Weg gegen die Schleifenfassung, auch mit 80 Eingaben."""
+    """rule_bot und der schnelle Weg gegen die Schleifenfassung, auch mit 90 Eingaben."""
     rng = np.random.default_rng(1)
     n = 3000
     values, visible = random_boards(rng, n)
@@ -86,9 +86,9 @@ def test_rule_bot_against_loops():
         X, legal = encode(values, visible, card)
         expected = [loop_rule(values[g], visible[g], card[g], drawing) if legal[g].any() else 0
                     for g in range(n)]
-        wide = np.concatenate([X, rng.random((n, X.shape[1], 3), np.float32)], 2)
+        wide = np.concatenate([X, rng.random((n, X.shape[1], 13), np.float32)], 2)
         fast = np.where(legal, quick(values, visible, card), -np.inf).argmax(1)
-        for name, got in (("rule_bot", rule_bot(X, legal)), ("80 Eingaben", rule_bot(wide, legal)),
+        for name, got in (("rule_bot", rule_bot(X, legal)), ("90 Eingaben", rule_bot(wide, legal)),
                           ("schneller Weg", fast)):
             wrong = np.flatnonzero(got != expected)
             assert not len(wrong), (name, len(wrong), values[wrong[0]], visible[wrong[0]],
@@ -250,8 +250,9 @@ def test_share_of_rule_bots():
 def test_command_line():
     seen = []
 
-    def spy(generations, seed, out, start, workers, rule_bots, druck):
-        seen.append((generations, seed, str(start), rule_bots))
+    def spy(generations, seed, out, start, workers, rule_bots, druck, ziel, ausblick, runden,
+            mitteln, sigma):
+        seen.append((generations, seed, str(start), rule_bots, ziel, ausblick, runden, mitteln, sigma))
     old = sys.argv
     try:
         with patched(train=spy), contextlib.redirect_stderr(io.StringIO()):
@@ -269,7 +270,8 @@ def test_command_line():
                     pass
     finally:
         sys.argv = old
-    assert seen == [(7, 2, str(TABLE_BOT), 0.3), (200, 0, str(SOLO), 0.0)], seen
+    assert seen == [(7, 2, str(TABLE_BOT), 0.3, "punkte", False, 300, False, 0.015),
+                    (200, 0, str(SOLO), 0.0, "punkte", False, 300, False, 0.015)], seen
 
 
 def test_validation_parts():
@@ -360,7 +362,7 @@ evo.train(5, 4, sys.argv[2], **options)
 def test_zero_is_the_old_training():
     """P = 0 gegen den Stand vor der Änderung: gleiche Bots und gleicher Verlauf.
 
-    Der alte Stand kennt nur `--druck gegner` und Genome ohne Rückstand (2593)."""
+    Der alte Stand kennt nur `--druck gegner` und Genome ohne Rückstand und Ausblick (2593)."""
     with tempfile.TemporaryDirectory() as folder:
         folder = Path(folder).resolve()
         archive = subprocess.run(["git", "-C", str(HERE.parent), "archive", BEFORE, "neustart"],
@@ -382,7 +384,7 @@ def test_zero_is_the_old_training():
     for a, b in zip(old, new):
         assert all(b[k] == v for k, v in a.items() if k != "seconds"), (a, b)
     assert bests[0]["genome"].shape == (2593,)
-    bests[0]["genome"] = np.insert(bests[0]["genome"], [79 * 32] * 32, 0)
+    bests[0]["genome"] = np.insert(bests[0]["genome"], [79 * 32] * (11 * 32), 0)
     assert all(np.array_equal(bests[0][k], bests[1][k]) for k in bests[0])
 
 

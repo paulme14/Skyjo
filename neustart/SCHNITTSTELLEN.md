@@ -101,3 +101,24 @@ Er wird für jede Zeile einzeln berechnet. Eine Karte, die der Zug gerade aufdec
 - `GENOME_DIM_TISCH = 2625`. `add_pressure` füllt Solo-Bots (2529) und bisherige Tisch-Bots (2593) mit Nullen auf. Sie spielen danach exakt wie vorher, die gespeicherten Dateien bleiben gültig.
 - `tisch_evolution.py --druck gegner|rueckstand` (Standard `rueckstand`): Die Gewichte der nicht genutzten Spalte werden zu Beginn auf 0 gesetzt und nie mutiert. `--druck gegner` trainiert mit gleichem Seed genau wie bisher (gleiche Zufallszahlen, gleiche Bots).
 - Gegner im Pool behalten ihre eigene Eingabe.
+
+## Aufs Gewinnen trainieren (Stufe 5)
+**Fitness:** `fitness(result, ziel="punkte")` wie bisher. `ziel="siege"`: `100 * mean(won * ~stalemate)`, also der Anteil gewonnener Runden in Prozent. Gewonnen hat, wer die wenigsten Endpunkte (mit Verdopplung) hat, Gleichstand zählt anteilig, bei Stillstand gewinnt niemand.
+
+**Zehn neue Eingaben**, am Tisch sind es damit 90 (Index 80 bis 89, alle je Zeile auf dem Board NACH dem Zug):
+- 80 bis 87: je Spalte c zwei Zahlen, `80 + 2c` und `81 + 2c`: 1 und Wert ÷ 12, wenn in der Spalte genau zwei offene Karten gleich sind (die dritte ist anders, verdeckt oder wird gerade aufgedeckt), sonst 0 und 0. Ein Dreier ist entfernt und zählt nicht.
+- 88: 1, wenn dieser Zug die Runde beendet (eigenes Board danach ohne verdeckte Karte, noch kein Beender), sonst 0. Bei „vom Stapel ziehen“ immer 0.
+- 89: Vorsprung beim Beenden ÷ 36, sonst 0: `min über die Gegner (offene Summe + 5 * verdeckte Karten) - eigene offene Summe nach dem Zug`. Eine gerade aufgedeckte, unbekannte Karte zählt auf der eigenen Seite 5.
+
+Technik:
+- `TableGames.rivals() -> (G,)` float32: das Minimum über die Gegner aus Zahl 89, ohne geteilt zu werden. `pressure()` bleibt (G, 2).
+- `net.outlook(values, visible, card, pressure, rivals, options) -> (G, options, 10)`: die zehn Zahlen für alle Züge (13 oder 24). Zeilen verbotener Züge sind beliebig.
+- `add_table_inputs(X, values, visible, card, pressure, rivals) -> (G, Züge, 90)`.
+- `FastNet.draw_scores/play_scores(bots, values, visible, card, pressure=None, rivals=None)`.
+- `GENOME_DIM_TISCH = 2945`. `add_pressure` füllt alle älteren Bots (2529, 2593, 2625) mit Nullen auf, sie spielen exakt wie vorher.
+- `tisch_evolution.py --ziel punkte|siege` (Standard `punkte`) und `--ausblick` (Schalter): Nur mit `--ausblick` werden die zehn neuen Gewichtsblöcke trainiert, mit der größeren Mutationsstärke 0,05. Ohne beides trainiert das Programm wie bisher, bis auf Rundung mit gleichen Bots.
+- `--start` nimmt auch neue Bots.
+- Bei `--ziel siege` ist der Startbot (`--start`) der feste starke Gegner: Er ist zusätzlich im Pool und ersetzt in der Validierung den Solo-Bot.
+- `--runden N`: Runden pro Generation (Standard 300).
+- `--mitteln`: Alle Kinder entstehen aus dem Durchschnitt der Gewichte der 20 besten Bots (eine unveränderte Kopie, 99 mutierte), `--sigma S`: Mutationsstärke am Anfang (Standard 0,015).
+- `--ziel partie`: `100 + Mittel(Punkte der Gegner - eigene Punkte - 20 bei Stillstand)`. `evaluate_against` gibt dafür `rival_score` zurück. Der Startbot ist auch hier der feste starke Gegner.
