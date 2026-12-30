@@ -16,7 +16,7 @@ const MAX_ZUEGE = 60, STILLSTAND = 20;
 // --- Schneller Bot -----------------------------------------------------------
 // Gleiche Entscheidungen wie S.botZug, aber jeder Spaltenwert wird nur einmal berechnet.
 // selbsttest() vergleicht beide Wege.
-const N = 32, BIAS = 26 * N, AUS = BIAS + N, ZU = 15, WEG = 16, AUF = 17;
+const N = 32, VORSPIELER = 26 * N, BIAS = 29 * N, AUS = BIAS + N, ZU = 15, WEG = 16, AUF = 17;
 const spalten = new Map(), spaltenwerte = new Map();
 // Beitrag einer Spalte aus drei Kartenarten (0-14 Werte, ZU, WEG, AUF) zu den Neuronen.
 function spalte(a, b, d) {
@@ -36,15 +36,25 @@ function spalte(a, b, d) {
   spalten.set(nr, v);
   return v;
 }
+// Wie oft die offenen Karten einer Spalte beim Vorspieler liegen, höchste zuerst, als Zahl n0 + 12 n1 + 144 n2.
+const dort = new Int8Array(15);
+function beimVorspieler(a, b, d) {
+  if (a === b && b === d) return 0;                                     // Dreier oder nichts offen
+  let nr = 0, platz = 1;
+  for (const x of [a, b, d].filter(x => x < 15).sort((x, y) => y - x)) { nr += dort[x] * platz; platz *= 12; }
+  return nr;
+}
 // Wert einer Spalte. tisch: unbekannte Karte, letzte Runde, Rückstand in Karten, Vorsprung oder null.
 function wert(a, b, d, unbekannt, letzte, rueck, vorsprung) {
-  const nr = vorsprung === null ? (((a * 18 + b) * 18 + d) * 13 + rueck) * 4 + unbekannt * 2 + letzte : -1;
+  const vor = beimVorspieler(a, b, d), vor0 = vor % 12, vor1 = Math.floor(vor / 12) % 12, vor2 = Math.floor(vor / 144);
+  const nr = vorsprung === null ? ((((a * 18 + b) * 18 + d) * 13 + rueck) * 4 + unbekannt * 2 + letzte) * 1728 + vor : -1;
   let y = nr < 0 ? undefined : spaltenwerte.get(nr);
   if (y !== undefined) return y;
   const v = spalte(a, b, d);
   y = 0;
   for (let h = 0; h < N; h++) {
     const x = g[BIAS + h] + v[h] + unbekannt * g[21 * N + h] + letzte * g[22 * N + h] + rueck / 12 * g[23 * N + h]
+      + vor0 * g[VORSPIELER + h] + vor1 * g[VORSPIELER + N + h] + vor2 * g[VORSPIELER + 2 * N + h]
       + (vorsprung === null ? 0 : g[24 * N + h] + vorsprung / 36 * g[25 * N + h]);
     if (x > 0) y += x * g[AUS + h];
   }
@@ -56,6 +66,9 @@ function schnellerZug(r) {
   const p = r.dran, sicht = r.sicht[p], w = r.werte[p], arten = [], slots = [], scores = [];
   let zu = 0;
   for (let s = 0; s < 12; s++) { code[s] = sicht[s] === S.ZU ? (zu++, ZU) : sicht[s] === S.WEG ? WEG : w[s] + 2; }
+  dort.fill(0);
+  const vp = (p + 2) % 3;
+  for (let s = 0; s < 12; s++) if (r.sicht[vp][s] === S.OFFEN) dort[r.werte[vp][s] + 2]++;
   let gegner = 12;
   for (let q = 0; q < 3; q++) if (q !== p) { let n = 0; for (const z of r.sicht[q]) if (z === S.ZU) n++; if (n < gegner) gegner = n; }
   const letzte = r.beender >= 0 ? 1 : 0;

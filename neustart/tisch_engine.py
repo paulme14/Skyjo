@@ -69,6 +69,13 @@ class TableGames(Games):
         points[self.games, self.player] = np.inf        # sich selbst nicht mitzählen
         return points.min(axis=1)
 
+    def before(self):
+        """(G, 15) wie oft liegt der Wert -2..12 beim Spieler vor dem Spieler am Zug offen."""
+        seat = (self.player - 1) % PLAYERS
+        values, visible = self.values[self.games, seat], self.visible[self.games, seat]
+        kind = np.where(visible == 1, values + 2, 15) + 16 * self.games[:, None]
+        return np.bincount(kind.ravel(), minlength=16 * len(self.games)).reshape(-1, 16)[:, :15]
+
     def raw_scores(self):
         """Punkte (G, 3) ohne Verdopplung, erst nach Spielende gültig."""
         return np.where(self.visible == 2, 0, self.values).sum(axis=2)

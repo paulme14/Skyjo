@@ -3,7 +3,7 @@
 const Spiel = (() => {
   const ZU = 0, OFFEN = 1, WEG = 2;                 // Zustand eines Slots
   const SPIELER = 3, SLOTS = 12, SPALTEN = 4;
-  const NEURONEN = 32, EINGABEN = 90;
+  const NEURONEN = 32, EINGABEN = 102;
 
   const reihe = n => Array.from({ length: n }, (_, i) => i);
   const zufall = n => Math.floor(Math.random() * n);
@@ -112,18 +112,19 @@ const Spiel = (() => {
 
   // --- Bot -----------------------------------------------------------------
   // Spaltennetz (spalten_net.py): dieselben Gewichte für alle vier Spalten.
-  // Genom: 26 x 32 Eingabegewichte, 32 Bias, 32 Ausgabegewichte.
-  const JE_SPALTE = 26, TISCH = [76, 78, 79, 88, 89], GLEICH = 1e-3;
+  // Genom: 29 x 32 Eingabegewichte, 32 Bias, 32 Ausgabegewichte.
+  const JE_SPALTE = 29, TISCH = [76, 78, 79, 88, 89], GLEICH = 1e-3;
   function ladeBot(base64) {
     const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
     return new Float32Array(bytes.buffer);
   }
-  // Summe der vier Spaltenwerte. x sind die 90 Eingaben aus `eingaben`.
+  // Summe der vier Spaltenwerte. x sind die 102 Eingaben aus `eingaben`.
   function netzscore(g, x) {
     const b1 = JE_SPALTE * NEURONEN, w2 = b1 + NEURONEN;
     let summe = 0;
     for (let c = 0; c < SPALTEN; c++) {
-      const sp = [...x.slice(c * 19, c * 19 + 19), x[80 + 2 * c], x[81 + 2 * c], ...TISCH.map(i => x[i])];
+      const sp = [...x.slice(c * 19, c * 19 + 19), x[80 + 2 * c], x[81 + 2 * c], ...TISCH.map(i => x[i]),
+                  ...x.slice(90 + 3 * c, 93 + 3 * c)];
       for (let h = 0; h < NEURONEN; h++) {
         let a = g[b1 + h];
         for (let i = 0; i < JE_SPALTE; i++) if (sp[i] !== 0) a += sp[i] * g[i * NEURONEN + h];
@@ -133,10 +134,11 @@ const Spiel = (() => {
     return summe;
   }
 
-  // Das eigene Board nach einem Zug als 90 Zahlen. Verdeckte Werte werden nie gelesen.
+  // Das eigene Board nach einem Zug als 102 Zahlen. Verdeckte Werte werden nie gelesen.
   // karte: kommt auf slot. karte = null und slot >= 0: slot wird aufgedeckt. slot = -1: nichts.
   function eingaben(r, slot, karte, unbekannt) {
-    const p = r.dran, x = new Float32Array(EINGABEN);
+    const p = r.dran, x = new Float32Array(EINGABEN), vorspieler = (p + SPIELER - 1) % SPIELER;
+    const dort = w => r.werte[vorspieler].filter((v, i) => v === w && r.sicht[vorspieler][i] === OFFEN).length;
     let zu = 0, eigene = 0;
     for (let c = 0; c < SPALTEN; c++) {
       const z = Array(18).fill(0);                  // 15 Werte, verdeckt, entfernt, aufgedeckt
@@ -154,6 +156,9 @@ const Spiel = (() => {
       x[c * 19 + 18] = summe / 36;
       const paar = z.slice(0, 15).indexOf(2);
       if (paar >= 0) { x[80 + 2 * c] = 1; x[81 + 2 * c] = (paar - 2) / 12; }
+      // Wie oft liegen meine Karten dieser Spalte beim Vorspieler offen? Höchste zuerst.
+      let platz = 90 + 3 * c;
+      for (let k = 14; k >= 0; k--) for (let i = 0; i < z[k]; i++) x[platz++] = dort(k - 2);
       eigene += summe + 5 * z[17];                  // eine unbekannte Karte zählt 5
     }
     const schnellster = Math.min(...reihe(SPIELER).filter(q => q !== p).map(q => verdeckt(r, q)));

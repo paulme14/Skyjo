@@ -446,7 +446,7 @@ def check_inputs(choosers, rounds):
     assert len(seen) == len(result["history"])
     for (X, legal, choice), step in zip(seen, result["history"]):
         draw = step["phase"] == "draw"
-        assert X.shape[2] == 90
+        assert X.shape[2] == 102
         for i, g in enumerate(step["games"]):
             ref = refs[g]
             me = ref.player
@@ -457,7 +457,7 @@ def check_inputs(choosers, rounds):
             for a, row in enumerate(rows):
                 if row is not None:
                     extra = ref.all_table_inputs(a)
-                    assert np.allclose(X[i, a], np.append(row, extra), atol=1e-6), (g, a, X[i, a, 77:], extra)
+                    assert np.allclose(X[i, a, :90], np.append(row, extra), atol=1e-6), (g, a, X[i, a, 77:], extra)
                     counts["Zeilen"] += 1
                     counts["Dreier"] += row[[16, 35, 54, 73]].sum() > ref.visible[me].count(2) / 3 + 0.5
                     counts["entfernt"] += 2 in ref.visible[me]

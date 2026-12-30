@@ -58,14 +58,14 @@ def ref_outlook(values, visible, card, choice, drawing, rivals, finisher):
 
 
 def table_inputs(games, card):
-    """Alle 90 Eingaben des Spielers am Zug für beide Entscheidungen, dazu die Legalität."""
+    """Alle 102 Eingaben des Spielers am Zug für beide Entscheidungen, dazu die Legalität."""
     rows = np.arange(len(games.player))
     values, visible = games.values[rows, games.player], games.visible[rows, games.player]
     pressure, rivals = games.pressure(), games.rivals()
     out = []
     for encode in (encode_draw, encode_play):
         X, legal = encode(values, visible, card)
-        out += [fit.add_table_inputs(X, values, visible, card, pressure, rivals), legal]
+        out += [fit.add_table_inputs(X, values, visible, card, pressure, rivals, games.before()), legal]
     return out
 
 
@@ -93,8 +93,8 @@ def test_pairs_by_hand():
     now = [1, 5 / 12, 1, -2 / 12, 1, 0, 0, 0]
 
     def check(X, row, expected):
-        assert X.shape[2] == INPUTS and np.allclose(X[0, row, 80:88], expected), (row, X[0, row, 80:88])
-        assert (X[0, row, 88:] == 0).all()                  # beendet nichts
+        assert X.shape[2] == INPUTS + 12 and np.allclose(X[0, row, 80:88], expected), (row, X[0, row, 80:88])
+        assert (X[0, row, 88:90] == 0).all()                  # beendet nichts
     X, _, Y, _ = table_inputs(games, np.array([5]))
     check(X, 12, now)                                       # ziehen: Board bleibt
     check(X, 8, [0, 0] + now[2:])                           # Dreier 5: entfernt, kein Paar
@@ -128,11 +128,11 @@ def test_finish_by_hand():
     for Z in (X, Y):
         assert np.allclose(Z[:, 11, 88], [1, 0, 1, 0])      # Tisch 1: letzte Runde, Tisch 3: noch eine zu
         assert np.allclose(Z[:, 11, 89] * 36, [48 - 54, 0, 69 - 54, 0], atol=1e-5), Z[:, 11, 89] * 36
-        assert (Z[:, :11, 88:] == 0).all()                  # offene Karte tauschen beendet nicht
-    assert (X[:, 12, 88:] == 0).all()                       # ziehen beendet nie
+        assert (Z[:, :11, 88:90] == 0).all()                  # offene Karte tauschen beendet nicht
+    assert (X[:, 12, 88:90] == 0).all()                       # ziehen beendet nie
     assert np.allclose(Y[:, 12 + 11, 88], [1, 0, 1, 0])
     assert np.allclose(Y[:, 12 + 11, 89] * 36, [48 - 60, 0, 69 - 60, 0], atol=1e-5)
-    assert (Y[3, 12 + 10, 88:] == 0).all()
+    assert (Y[3, 12 + 10, 88:90] == 0).all()
 
 
 def test_finish_with_triple_by_hand():
@@ -142,9 +142,9 @@ def test_finish_with_triple_by_hand():
     visible = [1, 2, 1, 1, 1, 2, 1, 1, 0, 2, 1, 1]
     X, _, Y, _ = table_inputs(set_table([([(values, visible), HIGH, LOW], 0, -1)]), np.array([12]))
     for Z in (X, Y):                                        # eigene Summe 6 + 2 = 8
-        assert np.allclose(Z[0, 8, 80:], [0, 0, 0, 0, 0, 0, 1, -1 / 12, 1, (48 - 8) / 36])
+        assert np.allclose(Z[0, 8, 80:90], [0, 0, 0, 0, 0, 0, 1, -1 / 12, 1, (48 - 8) / 36])
     # Aufdecken: 24 + 5 + 8 = 37, das Paar 12 zählt noch
-    assert np.allclose(Y[0, 12 + 8, 80:], [1, 1, 0, 0, 0, 0, 1, -1 / 12, 1, (48 - 37) / 36])
+    assert np.allclose(Y[0, 12 + 8, 80:90], [1, 1, 0, 0, 0, 0, 1, -1 / 12, 1, (48 - 37) / 36])
 
 
 # ---------------------------------------------------------------- gegen die Referenz
@@ -183,8 +183,8 @@ def test_rows_against_reference():
     for X, legal, drawing in ((*tables[:2], True), (*tables[2:], False)):
         options = 13 if drawing else 24
         direct = net.outlook(own_values, own_visible, card, games.pressure(), games.rivals(), options)
-        assert direct.shape == (n, options, 10) and X.shape == (n, options, INPUTS)
-        assert (X[..., 80:] == direct)[legal].all()
+        assert direct.shape == (n, options, 10) and X.shape == (n, options, INPUTS + 12)
+        assert (X[..., 80:90] == direct)[legal].all()
         for g in range(n):
             me = int(games.player[g])
             others = [(games.values[g, s], games.visible[g, s]) for s in range(3) if s != me]
@@ -192,8 +192,8 @@ def test_rows_against_reference():
             for a in np.flatnonzero(legal[g]):
                 expected = ref_outlook(own_values[g], own_visible[g], card[g], int(a), drawing,
                                        others, finisher)
-                assert np.allclose(X[g, a, 80:], expected, atol=1e-6), (
-                    g, a, drawing, own_values[g], own_visible[g], card[g], X[g, a, 80:], expected)
+                assert np.allclose(X[g, a, 80:90], expected, atol=1e-6), (
+                    g, a, drawing, own_values[g], own_visible[g], card[g], X[g, a, 80:90], expected)
                 counts["Zeilen"] += 1
                 counts["Paare"] += sum(expected[:8:2])
                 counts["beendet"] += expected[8]
@@ -207,7 +207,8 @@ def test_rows_against_reference():
 def simple(genome):
     """Der einfache Weg: scores auf allen Eingaben, bei bitgleichen Zeilen die erste."""
     def choose(X, legal):
-        assert X.shape[2] == INPUTS
+        assert X.shape[2] == INPUTS + 12
+        X = X[..., :INPUTS]             # den Vorspieler kennt nur das Spaltennetz
         s = net.scores(genome[None], X.reshape(1, -1, INPUTS)).reshape(legal.shape)
         return first_twin(X, legal, np.where(legal, s, -np.inf).argmax(1))
     return choose
@@ -243,7 +244,7 @@ def test_played_games_against_reference():
                 if row is not None:
                     new = ref_outlook(values, visible, card, a, draw, others, ref.finisher)
                     full = [*row, *ref.table_inputs(a), *new]
-                    assert np.allclose(X[i, a], full, atol=1e-6), (g, a, X[i, a, 77:], full[77:])
+                    assert np.allclose(X[i, a, :90], full, atol=1e-6), (g, a, X[i, a, 77:], full[77:])
             had_finisher, flag = ref.finisher is not None, X[i, int(choice[i]), 88]
             (ref.draw if draw else ref.play)(int(choice[i]))
             assert flag == (ref.finisher is not None and not had_finisher)      # hält, was es verspricht

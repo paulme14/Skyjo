@@ -121,9 +121,9 @@ def unpack(genomes):
 
 
 def scores(genomes, X):
-    """Netzscores (B, n) für Eingaben X (B, n, 77 oder 90)."""
+    """Netzscores (B, n) für Eingaben X (B, n, 77 oder 90). Weitere Spalten zählen nicht."""
     W1, b1, W2, b2 = unpack(genomes)
-    H = np.maximum(X @ W1 + b1[:, None], 0)
+    H = np.maximum(X[..., :W1.shape[1]] @ W1 + b1[:, None], 0)
     return (H @ W2[:, :, None])[..., 0] + b2[:, None]
 
 

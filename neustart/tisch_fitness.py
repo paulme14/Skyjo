@@ -10,7 +10,8 @@ from bots import rule_draw_scores, rule_play_scores
 from encoding import encode_draw, encode_play, legal_draw, legal_play
 from fitness import play_to_end
 from net import FastNet, add_pressure, backlog, best_legal, outlook
-from spalten_net import COLUMN_GENOME, ColumnNet, first_best
+from spalten_net import (COLUMN_GENOME, OLD_GENOME, ColumnNet, add_before, before_inputs,
+                         first_best)
 from tisch_engine import NOBODY, PLAYERS, TableGames, TableRounds, make_table_rounds
 
 STALEMATE_PENALTY = 20
@@ -23,8 +24,10 @@ TABLE_TEST_ROUNDS = make_table_rounds(1000, np.random.default_rng(20_261_230))
 
 
 def load_table_bot(path):
-    """Lädt ein Spaltennetz (896,) oder ein Genom (2945,), ältere Bots mit 0 aufgefüllt."""
+    """Lädt ein Spaltennetz (992,) oder ein Genom (2945,), ältere Bots mit 0 aufgefüllt."""
     genome = np.load(path)["genome"]
+    if len(genome) == OLD_GENOME:
+        return add_before(genome)
     return genome if len(genome) == COLUMN_GENOME else add_pressure(genome[None])[0]
 
 
@@ -33,12 +36,16 @@ def as_groups(genomes):
     return list(genomes) if isinstance(genomes, (list, tuple)) else [genomes]
 
 
-def add_table_inputs(X, values, visible, card, pressure, rivals):
-    """X (G, Züge, 77) -> (G, Züge, 90): Gegner, letzte Runde, Rückstand, Ausblick (10)."""
+def add_table_inputs(X, values, visible, card, pressure, rivals, before):
+    """X (G, Züge, 77) -> (G, Züge, 102): Gegner, letzte Runde, Rückstand, Ausblick (10).
+
+    Die letzten zwölf (Vorspieler, je Spalte drei) kennt nur das Spaltennetz.
+    """
     options = X.shape[1]
     same_for_all = np.repeat(pressure[:, None], options, axis=1)
     return np.concatenate([X, same_for_all, backlog(visible, pressure, options)[..., None],
-                           outlook(values, visible, card, pressure, rivals, options)], axis=2)
+                           outlook(values, visible, card, pressure, rivals, options),
+                           before_inputs(values, visible, card, before, options)], axis=2)
 
 
 def _result(games):
@@ -66,12 +73,14 @@ def play_table(genomes, seats, rounds):
         legal = legal_moves(visible)
         choice = np.zeros(len(active), dtype=np.int64)
         pressure, rivals = games.pressure()[active], games.rivals()[active]
+        before = games.before()[active]
         for low, high, net, choose in nets:
             n = np.flatnonzero((bots >= low) & (bots < high))
             if len(n):
                 net_scores = net.draw_scores if phase == "draw" else net.play_scores
+                extra = (before[n],) if isinstance(net, ColumnNet) else ()
                 choice[n] = choose(net_scores(bots[n] - low, values[n], visible[n], card[n],
-                                              pressure[n], rivals[n]), legal[n])
+                                              pressure[n], rivals[n], *extra), legal[n])
         r = np.flatnonzero(bots == RULE_BOT)
         if len(r):
             rule_scores = rule_draw_scores if phase == "draw" else rule_play_scores
@@ -88,7 +97,7 @@ def play_table(genomes, seats, rounds):
 def play_table_simple(choosers, rounds, record=False):
     """Wie `play_table`, aber mit drei Funktionen `choose(X, legal)`, eine je Sitz.
 
-    X hat 90 Eingaben: die 77 vom Solospiel und die 13 aus `add_table_inputs`.
+    X hat 102 Eingaben: die 77 vom Solospiel und die 25 aus `add_table_inputs`.
     Mit `record=True` zusätzlich `history`, eine Liste aller Entscheidungen.
     """
     history = []
@@ -104,7 +113,7 @@ def play_table_simple(choosers, rounds, record=False):
             pressure = games.pressure()[g]
             X, legal = encode(values, visible, card[mine])
             choice[mine] = choose(add_table_inputs(X, values, visible, card[mine], pressure,
-                                                    games.rivals()[g]), legal)
+                                                    games.rivals()[g], games.before()[g]), legal)
             if record:
                 history.append({"phase": phase, "games": g, "player": seat,
                                 "turn": games.turns[g, seat], "values": values,

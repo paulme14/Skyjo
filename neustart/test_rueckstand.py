@@ -31,7 +31,7 @@ def inputs(games, encode, card):
     rows = np.arange(len(games.player))
     values, visible = games.values[rows, games.player], games.visible[rows, games.player]
     X, legal = encode(values, visible, card)
-    return fit.add_table_inputs(X, values, visible, card, games.pressure(), games.rivals()), legal
+    return fit.add_table_inputs(X, values, visible, card, games.pressure(), games.rivals(), games.before()), legal
 
 
 def test_by_hand():
@@ -56,7 +56,7 @@ def test_by_hand():
     card = np.full(len(cases), 12)
     X, _ = inputs(games, encode_draw, card)
     Y, _ = inputs(games, encode_play, card)
-    assert X.shape == (8, 13, 90) and Y.shape == (8, 24, 90)
+    assert X.shape == (8, 13, 102) and Y.shape == (8, 24, 102)
     for g, (a, me, c, last, opened, closed) in enumerate(cases):
         near = np.isclose(X[g, [0, 11, 12], 79] * 12, [opened, closed, opened])
         assert near.all(), (cases[g], X[g, [0, 11, 12], 79] * 12)       # tauschen, tauschen, ziehen
