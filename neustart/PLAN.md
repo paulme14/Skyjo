@@ -230,3 +230,19 @@ Aufruf: `spalten_evolution.py --generations 201 --seed 2`
 Alle drei Startwerte sind besser als `tisch_bot_sieg`: 41,7, 45,7 und 40,3 % Rundensiege auf denselben 9.000 Runden.
 
 **Letzter Zug:** Die Vermutung aus Stufe 5 stimmt nur zum Teil. Von den Tauschen offener Karten sind 11,3 % nicht optimal (vorher 12,9 %, bei Startwert 1 nur 7,5 %). Rechnet man den letzten Zug statt ihn dem Netz zu überlassen, spart das 0,33 Punkte pro Runde, bringt aber keine messbar anderen Siege (32,6 statt 32,8 %, 12.000 Runden).
+
+## Stufe 7: Karten des Vorspielers (30.12.2026), bringt nichts
+
+Pauls Idee: Hat der Spieler direkt vor mir dieselbe hohe Karte offen wie ich, kann ich sie sammeln, weil er sie noch abwirft. Die Beobachtung stimmt: Eine offene 8 liegt später mit 87 % auf der Ablage, wenn er sie offen hat, sonst mit 51 % (40.000 Runden).
+
+**Drei neue Eingaben je Spalte** (`spalten_net.py`, jetzt 29 Eingaben und 992 Gewichte): wie oft meine höchste, zweithöchste und niedrigste offene Karte der Spalte beim Vorspieler offen liegt. Ältere Bots werden mit 0 aufgefüllt und spielen wie vorher.
+
+| Runden gewonnen (15.000 frische Runden) | gegen 2 tisch_bot_sieg | gegen 2 tisch_bot_spalten |
+|---|---|---|
+| Ohne Vorspieler, Startwerte 1 bis 3 (Stufe 6) | 41,4 / 45,5 / 40,5 % | Startwert 2: 33,8 % |
+| Mit Vorspieler, Startwerte 1 bis 3 | 38,7 / 39,6 / 41,7 % | 27,3 / 28,4 / 29,3 % |
+| Mit Vorspieler, vom besten Bot aus weitergelernt | 44,2 % | 31,5 % |
+
+**Von Hand** (12.000 Runden): Ein fester Bonus für ein Paar, dessen dritte Karte beim Vorspieler liegt, bringt 0,3 +- 0,2 Prozentpunkte Rundensiege. Derselbe Bonus für einzelne Karten schadet.
+
+**Ergebnis:** Bester Bot bleibt `tisch_bot_spalten.npz`. Die Eingaben bleiben im Code, der Bot nutzt sie nicht. Messdaten: `/mnt/project-files/neustart/messung_vorspieler/`.

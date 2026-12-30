@@ -113,7 +113,7 @@ Er wird für jede Zeile einzeln berechnet. Eine Karte, die der Zug gerade aufdec
 Technik:
 - `TableGames.rivals() -> (G,)` float32: das Minimum über die Gegner aus Zahl 89, ohne geteilt zu werden. `pressure()` bleibt (G, 2).
 - `net.outlook(values, visible, card, pressure, rivals, options) -> (G, options, 10)`: die zehn Zahlen für alle Züge (13 oder 24). Zeilen verbotener Züge sind beliebig.
-- `add_table_inputs(X, values, visible, card, pressure, rivals) -> (G, Züge, 90)`.
+- `add_table_inputs(X, values, visible, card, pressure, rivals, before) -> (G, Züge, 102)`, die letzten zwölf nur fürs Spaltennetz (Stufe 7).
 - `FastNet.draw_scores/play_scores(bots, values, visible, card, pressure=None, rivals=None)`.
 - `GENOME_DIM_TISCH = 2945`. `add_pressure` füllt alle älteren Bots (2529, 2593, 2625) mit Nullen auf, sie spielen exakt wie vorher.
 - `tisch_evolution.py --ziel punkte|siege` (Standard `punkte`) und `--ausblick` (Schalter): Nur mit `--ausblick` werden die zehn neuen Gewichtsblöcke trainiert, mit der größeren Mutationsstärke 0,05. Ohne beides trainiert das Programm wie bisher, bis auf Rundung mit gleichen Bots.
@@ -124,8 +124,8 @@ Technik:
 - `--ziel partie`: `100 + Mittel(Punkte der Gegner - eigene Punkte - 20 bei Stillstand)`. `evaluate_against` gibt dafür `rival_score` zurück. Der Startbot ist auch hier der feste starke Gegner.
 
 ## Spaltennetz (Stufe 6)
-Alle vier Spalten nutzen dieselben Gewichte. Netzscore = Summe über die Spalten von `W2 · ReLU(W1 · x_c + b1)`, 26 Eingaben je Spalte: ihre 19 Zahlen aus `encoding.py`, die zwei Paar-Zahlen aus Stufe 5, dann fünf Zahlen zum Tisch, für alle Spalten gleich: Eingabe 76 (unbekannte Karte), 78 (letzte Runde), 79 (Rückstand), 88 (Zug beendet), 89 (Vorsprung) der 90er-Matrix (Index ab 0).
-- `spalten_net.py`: Genom (896,) = W1 (26, 32), b1 (32), W2 (32). `split_columns(X (..., 90)) -> (..., 4, 26)`, `column_scores(genome, X) -> (...)` ist der einfache Weg, `ColumnNet(genomes).draw_scores/play_scores(bots, values, visible, card, pressure, rivals)` der schnelle. `first_best(scores, legal)`: erster erlaubter Zug höchstens `TIE = 0,001` unter dem besten.
+Alle vier Spalten nutzen dieselben Gewichte. Netzscore = Summe über die Spalten von `W2 · ReLU(W1 · x_c + b1)`, 29 Eingaben je Spalte: ihre 19 Zahlen aus `encoding.py`, die zwei Paar-Zahlen aus Stufe 5, dann fünf Zahlen zum Tisch, für alle Spalten gleich: Eingabe 76 (unbekannte Karte), 78 (letzte Runde), 79 (Rückstand), 88 (Zug beendet), 89 (Vorsprung) der Eingabematrix (Index ab 0), zuletzt 90+3c bis 92+3c: wie oft die höchste, zweithöchste, niedrigste offene Karte der Spalte c beim Vorspieler offen liegt (`before_inputs`, `TableGames.before()`).
+- `spalten_net.py`: Genom (992,) = W1 (29, 32), b1 (32), W2 (32), ältere mit 896 füllt `load_table_bot` auf. `split_columns(X (..., 102)) -> (..., 4, 29)`, `column_scores(genome, X) -> (...)` ist der einfache Weg, `ColumnNet(genomes).draw_scores/play_scores(bots, values, visible, card, pressure, rivals, before)` der schnelle. `first_best(scores, legal)`: erster erlaubter Zug höchstens `TIE = 0,001` unter dem besten.
 - Folge: Vertauscht man Spalten oder Karten innerhalb einer Spalte, bleiben die Netzscores bis auf Rundung gleich.
 - `play_table`, `evaluate_against`: `genomes` bzw. `pool` dürfen Listen aus Arrays verschiedener Netze sein, durchnummeriert über alle Gruppen. `load_table_bot` lädt beide Netzarten.
 - `spalten_evolution.py`: `train(generations, seed, out, start, workers, rounds, rule_bots, sigma_start)`, Fitness `partie`, Kinder aus der Mitte (Durchschnitt der 20 besten) mit einer unveränderten Kopie. Gleicher Seed, gleiches Ergebnis, unabhängig von der Zahl der Prozesse. Eine neue Mitte entsteht nach jeder Generation, validiert werden Mitte und Elite.
