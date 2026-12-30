@@ -122,3 +122,10 @@ Technik:
 - `--runden N`: Runden pro Generation (Standard 300).
 - `--mitteln`: Alle Kinder entstehen aus dem Durchschnitt der Gewichte der 20 besten Bots (eine unveränderte Kopie, 99 mutierte), `--sigma S`: Mutationsstärke am Anfang (Standard 0,015).
 - `--ziel partie`: `100 + Mittel(Punkte der Gegner - eigene Punkte - 20 bei Stillstand)`. `evaluate_against` gibt dafür `rival_score` zurück. Der Startbot ist auch hier der feste starke Gegner.
+
+## Spaltennetz (Stufe 6)
+Alle vier Spalten nutzen dieselben Gewichte. Netzscore = Summe über die Spalten von `W2 · ReLU(W1 · x_c + b1)`, 26 Eingaben je Spalte: ihre 19 Zahlen aus `encoding.py`, die zwei Paar-Zahlen aus Stufe 5, dann fünf Zahlen zum Tisch, für alle Spalten gleich: Eingabe 76 (unbekannte Karte), 78 (letzte Runde), 79 (Rückstand), 88 (Zug beendet), 89 (Vorsprung) der 90er-Matrix (Index ab 0).
+- `spalten_net.py`: Genom (896,) = W1 (26, 32), b1 (32), W2 (32). `split_columns(X (..., 90)) -> (..., 4, 26)`, `column_scores(genome, X) -> (...)` ist der einfache Weg, `ColumnNet(genomes).draw_scores/play_scores(bots, values, visible, card, pressure, rivals)` der schnelle. `first_best(scores, legal)`: erster erlaubter Zug höchstens `TIE = 0,001` unter dem besten.
+- Folge: Vertauscht man Spalten oder Karten innerhalb einer Spalte, bleiben die Netzscores bis auf Rundung gleich.
+- `play_table`, `evaluate_against`: `genomes` bzw. `pool` dürfen Listen aus Arrays verschiedener Netze sein, durchnummeriert über alle Gruppen. `load_table_bot` lädt beide Netzarten.
+- `spalten_evolution.py`: `train(generations, seed, out, start, workers, rounds, rule_bots, sigma_start)`, Fitness `partie`, Kinder aus der Mitte (Durchschnitt der 20 besten) mit einer unveränderten Kopie. Gleicher Seed, gleiches Ergebnis, unabhängig von der Zahl der Prozesse. Eine neue Mitte entsteht nach jeder Generation, validiert werden Mitte und Elite.

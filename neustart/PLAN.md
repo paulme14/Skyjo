@@ -209,3 +209,24 @@ Aufruf: `tisch_evolution.py --start bots_trainiert/tisch_bot_lang.npz --regelbot
 Drei Startwerte mit den neuen Eingaben: 38,0 bis 41,8 % Rundensiege. Derselbe Lauf ohne die neuen Eingaben (ein Startwert): 32,8 %, also kein Fortschritt.
 
 **Offen:** Im letzten Zug ist weiter etwa jeder achte Tausch offener Karten nicht der beste (vorher jeder zehnte). Vermutliche Ursache: Das Netz lernt jede Spalte einzeln, obwohl alle vier gleich sind. Nächste Idee: gemeinsame Gewichte für alle Spalten. Das macht das Netz auch kleiner.
+
+## Stufe 6: gleiche Gewichte für alle Spalten (30.12.2026)
+
+Pauls Entscheidung: Die Spalten sind gleichwertig und nutzen dieselben Gewichte. Bester Bot: `bots_trainiert/tisch_bot_spalten.npz`, er spielt jetzt in der App.
+
+**Das Netz** (`spalten_net.py`): Ein kleines Netz bewertet eine Spalte (26 Eingaben, 32 Neuronen, 1 Zahl). Es läuft für alle vier Spalten, die vier Werte werden addiert. Das sind 896 statt 2945 Gewichte.
+
+**Training** (`spalten_evolution.py`): ganz von null, 201 Generationen mit je 600 Runden, etwa 20 bis 25 Minuten. Nach rund 40 Generationen spielt es so gut wie `tisch_bot_sieg`.
+Aufruf: `spalten_evolution.py --generations 201 --seed 2`
+
+| Auf frischen Runden | tisch_bot_sieg | tisch_bot_spalten |
+|---|---|---|
+| Runden gewonnen gegen 2 tisch_bot_sieg (15.000) | 33,4 % | 44,8 % |
+| Partien bis 100 gewonnen (daraus nachgestellt) | 33,9 % | 59,3 % |
+| Punkte pro Runde dabei | 13,4 | 11,6 |
+| Runden gewonnen gegen 2 tisch_bot_lang (9.000) | 42,4 % | 53,8 % |
+| Runden gewonnen gegen 2 Regelbots (6.000) | 37,9 % | 49,3 % |
+
+Alle drei Startwerte sind besser als `tisch_bot_sieg`: 41,7, 45,7 und 40,3 % Rundensiege auf denselben 9.000 Runden.
+
+**Letzter Zug:** Die Vermutung aus Stufe 5 stimmt nur zum Teil. Von den Tauschen offener Karten sind 11,3 % nicht optimal (vorher 12,9 %, bei Startwert 1 nur 7,5 %). Rechnet man den letzten Zug statt ihn dem Netz zu überlassen, spart das 0,33 Punkte pro Runde, bringt aber keine messbar anderen Siege (32,6 statt 32,8 %, 12.000 Runden).

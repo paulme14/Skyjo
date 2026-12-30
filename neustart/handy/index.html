@@ -107,7 +107,7 @@ details p{margin:0 0 12px}
 <script>
 {
 const S = Spiel, genom = S.ladeBot(BOT), $ = id => document.getElementById(id);
-const NAMEN = ['Du', 'Ida', 'Otto'], SPEICHER = 'skyjo-partie-1', ARCHIV = 'skyjo-runden-1', BOTNAME = 'tisch_bot_sieg', ENDE_AB = 100;
+const NAMEN = ['Du', 'Ida', 'Otto'], SPEICHER = 'skyjo-partie-1', ARCHIV = 'skyjo-runden-1', BOTNAME = 'tisch_bot_spalten', ENDE_AB = 100;
 let P;                      // Partie: {r: Runde, gesamt, nr, beginnt, schnell, gewertet}
 let modus = '';             // was der Mensch gerade gewählt hat: '', 'ablage' oder 'abwerfen'
 let frage = -1;             // verdeckte Karte, bei der noch offen ist: tauschen oder aufdecken
@@ -379,7 +379,7 @@ function rueckblick(id) {
     const r = S.nachspielen(d, i), alle = S.alleZuege(genom, r), bot = S.botZug(genom, r);
     const wert = q => alle.find(a => a.art === q.art && a.slot === q.slot).score;
     mein.push(i);
-    if (wert(z) !== wert(bot)) anders.push(i);           // gleicher Netzscore heißt gleichwertiger Zug
+    if (wert(bot) - wert(z) > S.GLEICH) anders.push(i);  // gleicher Netzscore heißt gleichwertiger Zug
   });
   schau = { d, mein, anders };
   schritt(0);

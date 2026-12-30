@@ -24,7 +24,7 @@ let schlechter = 0, zahl = 0;
 for (const d of A.selbst(200)) d.zuege.forEach((z, i) => {
   const r = S.nachspielen(d, i), z2 = A.schnellerZug(r), alle = S.alleZuege(g, r);
   const wert = alle.find(a => a.art === z2.art && a.slot === z2.slot).score;
-  zahl++; if (Math.max(...alle.map(a => a.score)) - wert > 1e-6) schlechter++;
+  zahl++; if (Math.max(...alle.map(a => a.score)) - wert > S.GLEICH + 1e-6) schlechter++;
 });
 assert.strictEqual(schlechter, 0);
 console.log(`Schneller Bot: ${zahl} Züge, alle mit höchstem Netzscore`);
@@ -36,14 +36,13 @@ for (const d of A.selbst(50)) d.zuege.forEach((z, i) => {
 });
 console.log('Unbekannte Karten: Anzahl stimmt immer');
 
-// 4. Ein klar schlechter Zug wird gefunden: 12 auf eine 0 legen kurz vor Schluss.
+// 4. Ein klar schlechter Zug wird gefunden: 12 auf eine 0 legen, wenn es der letzte Zug der Runde ist.
 {
   const r = S.neueRunde(), n = S.OFFEN;
   r.werte = [[0, 1, 2, 3, 1, 2, 3, 4, 2, 3, 4, 5], [1, 2, 3, 4, 5, 6, 7, 8, 1, 2, 3, 4], [1, 2, 3, 4, 5, 6, 7, 8, 1, 2, 3, 4]];
-  r.sicht = r.werte.map(w => w.map(() => n)); r.sicht[0][11] = S.ZU; r.sicht[1][0] = r.sicht[2][0] = S.ZU;
-  r.ablage = [12]; r.dran = 0; r.phase = 'ziehen';
+  r.sicht = r.werte.map(w => w.map(() => n)); r.sicht[0][11] = S.ZU;
+  r.ablage = [12]; r.dran = 0; r.beender = 1; r.phase = 'ziehen';       // danach endet die Runde
   const e = A.pruefeZug(r, { art: 'ablage', slot: 0 }, 200);
-  assert(e.mein.kosten > 3,           // wie viel genau, hängt davon ab, wie gut der Bot den Fehler repariert
-     'Kosten ' + e.mein.kosten);
+  assert(e.mein.kosten > 11, 'Kosten ' + e.mein.kosten);                // 12 mehr, dazu der verschenkte Zug
   console.log('Schlechter Zug erkannt, Kosten', e.mein.kosten.toFixed(1));
 }

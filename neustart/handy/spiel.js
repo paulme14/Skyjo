@@ -111,18 +111,24 @@ const Spiel = (() => {
   }
 
   // --- Bot -----------------------------------------------------------------
-  // Genom: 90 x 32 Eingabegewichte, 32 Bias, 32 Ausgabegewichte, 1 Bias.
+  // Spaltennetz (spalten_net.py): dieselben Gewichte für alle vier Spalten.
+  // Genom: 26 x 32 Eingabegewichte, 32 Bias, 32 Ausgabegewichte.
+  const JE_SPALTE = 26, TISCH = [76, 78, 79, 88, 89], GLEICH = 1e-3;
   function ladeBot(base64) {
     const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
     return new Float32Array(bytes.buffer);
   }
+  // Summe der vier Spaltenwerte. x sind die 90 Eingaben aus `eingaben`.
   function netzscore(g, x) {
-    const b1 = EINGABEN * NEURONEN, w2 = b1 + NEURONEN;
-    let summe = g[w2 + NEURONEN];
-    for (let h = 0; h < NEURONEN; h++) {
-      let a = g[b1 + h];
-      for (let i = 0; i < EINGABEN; i++) if (x[i] !== 0) a += x[i] * g[i * NEURONEN + h];
-      if (a > 0) summe += a * g[w2 + h];
+    const b1 = JE_SPALTE * NEURONEN, w2 = b1 + NEURONEN;
+    let summe = 0;
+    for (let c = 0; c < SPALTEN; c++) {
+      const sp = [...x.slice(c * 19, c * 19 + 19), x[80 + 2 * c], x[81 + 2 * c], ...TISCH.map(i => x[i])];
+      for (let h = 0; h < NEURONEN; h++) {
+        let a = g[b1 + h];
+        for (let i = 0; i < JE_SPALTE; i++) if (sp[i] !== 0) a += sp[i] * g[i * NEURONEN + h];
+        if (a > 0) summe += a * g[w2 + h];
+      }
     }
     return summe;
   }
@@ -174,8 +180,9 @@ const Spiel = (() => {
     return zuege;
   }
   function botZug(genom, r) {
-    let best = null;
-    for (const z of alleZuege(genom, r)) if (!best || z.score > best.score) best = z;
+    // Gleichwertige Züge unterscheiden sich nur durch Rundung, dann gilt der erste.
+    const zuege = alleZuege(genom, r), hoch = Math.max(...zuege.map(z => z.score));
+    const best = zuege.find(z => z.score >= hoch - GLEICH);
     return { art: best.art, slot: best.slot };
   }
   function ausfuehren(r, z) {
@@ -212,7 +219,7 @@ const Spiel = (() => {
     return r;
   }
 
-  return { netzscore, eingaben, alleZuege, kartensatz, aufzeichnungStarten, spieleUndMerke, nachspielen, ZU, OFFEN, WEG, neueRunde, mischen, reihe, verdeckt, oben, summeOffen, ablageNehmen, ziehen,
+  return { GLEICH, netzscore, eingaben, alleZuege, kartensatz, aufzeichnungStarten, spieleUndMerke, nachspielen, ZU, OFFEN, WEG, neueRunde, mischen, reihe, verdeckt, oben, summeOffen, ablageNehmen, ziehen,
            gezogeneLegen, abwerfen, punkte, ladeBot, botZug, ausfuehren, kannTauschen, kannAufdecken };
 })();
 if (typeof module !== 'undefined') module.exports = Spiel;

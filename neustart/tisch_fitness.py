@@ -10,6 +10,7 @@ from bots import rule_draw_scores, rule_play_scores
 from encoding import encode_draw, encode_play, legal_draw, legal_play
 from fitness import play_to_end
 from net import FastNet, add_pressure, backlog, best_legal, outlook
+from spalten_net import COLUMN_GENOME, ColumnNet, first_best
 from tisch_engine import NOBODY, PLAYERS, TableGames, TableRounds, make_table_rounds
 
 STALEMATE_PENALTY = 20
@@ -22,8 +23,14 @@ TABLE_TEST_ROUNDS = make_table_rounds(1000, np.random.default_rng(20_261_230))
 
 
 def load_table_bot(path):
-    """Lädt ein Genom (2945,). Solo- und ältere Tisch-Bots werden mit 0 aufgefüllt."""
-    return add_pressure(np.load(path)["genome"][None])[0]
+    """Lädt ein Spaltennetz (896,) oder ein Genom (2945,), ältere Bots mit 0 aufgefüllt."""
+    genome = np.load(path)["genome"]
+    return genome if len(genome) == COLUMN_GENOME else add_pressure(genome[None])[0]
+
+
+def as_groups(genomes):
+    """Ein Array (B, D) oder eine Liste davon -> Liste. Durchnummeriert wird über alle hinweg."""
+    return list(genomes) if isinstance(genomes, (list, tuple)) else [genomes]
 
 
 def add_table_inputs(X, values, visible, card, pressure, rivals):
@@ -43,22 +50,28 @@ def play_table(genomes, seats, rounds):
     """Spielt G Runden, auf Sitz s von Runde g spielt `genomes[seats[g, s]]`.
 
     Beim Wert RULE_BOT spielt dort der Regelbot, mit denselben Zügen wie `rule_bot`.
+    `genomes` darf eine Liste aus Arrays verschiedener Netze sein, siehe `as_groups`.
     Rückgabe: dict mit `score`, `raw`, `turns`, je (G, 3), und `finisher` (G,).
     """
     seats = np.asarray(seats)
-    net = FastNet(genomes) if (seats != RULE_BOT).any() else None
+    nets, first = [], 0                 # (erste Nummer, letzte + 1, Netz, Auswahl des Zuges)
+    for group in as_groups(genomes):
+        kind, choose = (ColumnNet, first_best) if group.shape[1] == COLUMN_GENOME else (FastNet, best_legal)
+        nets.append((first, first + len(group), kind(group), choose))
+        first += len(group)
 
     def decide(phase, legal_moves, games, active, card):
         board = games.board(active)
         bots, values, visible = seats[board], games.values[board], games.visible[board]
         legal = legal_moves(visible)
         choice = np.zeros(len(active), dtype=np.int64)
-        n = np.flatnonzero(bots != RULE_BOT)
-        if len(n):
-            net_scores = net.draw_scores if phase == "draw" else net.play_scores
-            g = active[n]
-            choice[n] = best_legal(net_scores(bots[n], values[n], visible[n], card[n],
-                                              games.pressure()[g], games.rivals()[g]), legal[n])
+        pressure, rivals = games.pressure()[active], games.rivals()[active]
+        for low, high, net, choose in nets:
+            n = np.flatnonzero((bots >= low) & (bots < high))
+            if len(n):
+                net_scores = net.draw_scores if phase == "draw" else net.play_scores
+                choice[n] = choose(net_scores(bots[n] - low, values[n], visible[n], card[n],
+                                              pressure[n], rivals[n]), legal[n])
         r = np.flatnonzero(bots == RULE_BOT)
         if len(r):
             rule_scores = rule_draw_scores if phase == "draw" else rule_play_scores
@@ -112,7 +125,7 @@ def play_table_simple(choosers, rounds, record=False):
 def evaluate_against(genomes, pool, opponents, rounds):
     """Jeder Kandidat spielt dieselben R Runden gegen dieselben Gegner.
 
-    pool (P, 2945): mögliche Gegner, opponents (R, 2): Index im Pool
+    pool (P, 2945) oder Liste, siehe `as_groups`: mögliche Gegner, opponents (R, 2): Index im Pool
     oder RULE_BOT.
     In Runde r sitzt der Kandidat auf Sitz r % 3, `opponents[r, 0]` direkt nach ihm,
     `opponents[r, 1]` danach. Rückgabe für den Kandidaten, je (B, R): `score`, `raw`,
@@ -131,7 +144,7 @@ def evaluate_against(genomes, pool, opponents, rounds):
         seats[:, table, (own_seat + 1 + i) % PLAYERS] = np.where(opponent == RULE_BOT, RULE_BOT,
                                                                  b + opponent)
     all_rounds = TableRounds(np.tile(rounds.decks, (b, 1)), np.tile(rounds.open_slots, (b, 1, 1)))
-    result = play_table(np.concatenate([genomes, pool]), seats.reshape(-1, PLAYERS), all_rounds)
+    result = play_table([genomes, *as_groups(pool)], seats.reshape(-1, PLAYERS), all_rounds)
 
     lowest = result["score"] == result["score"].min(axis=1, keepdims=True)
     result["won"] = lowest / lowest.sum(axis=1, keepdims=True)
