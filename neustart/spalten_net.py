@@ -26,6 +26,7 @@ Und drei Zahlen je Spalte zum Spieler direkt vor mir, meinem Vorspieler:
 
 Ein Genom hat 29 * 32 + 32 + 32 = 992 Gewichte statt 2945. Bots mit 896 Gewichten kannten
 den Vorspieler noch nicht, `add_before` füllt sie mit 0 auf.
+Mit 64 statt 32 Neuronen sind es 1984 Gewichte. Die Größe steckt in der Länge des Genoms.
 
 `column_scores` ist der einfache Rechenweg zum Lesen, `ColumnNet` der schnelle.
 """
@@ -40,17 +41,30 @@ COLUMN_INPUTS = COL_DIM + 2                                     # 21
 BEFORE = COLUMN_INPUTS + 5                                      # 26, ab hier der Vorspieler
 INPUTS = BEFORE + 3                                             # 29
 COLUMN_GENOME = INPUTS * HIDDEN_DIM + 2 * HIDDEN_DIM            # 992
+NEURONS = {(INPUTS + 2) * n: n for n in (32, 64)}                # Länge des Genoms -> Neuronen
 OLD_GENOME = COLUMN_GENOME - 3 * HIDDEN_DIM                     # 896
 # Gleichwertige Züge in verschiedenen Spalten unterscheiden sich nur durch Rundung.
 # Wer höchstens so weit unter dem Besten liegt, gilt als gleich gut, der erste gewinnt.
 TIE = 1e-3
 
 
-def random_columns(n, rng):
+def random_columns(n, rng, neurons=HIDDEN_DIM):
     """n zufällige Spaltennetze, Bias 0."""
-    W1 = rng.normal(0, np.sqrt(2 / INPUTS), (n, INPUTS * HIDDEN_DIM))
-    W2 = rng.normal(0, np.sqrt(2 / HIDDEN_DIM), (n, HIDDEN_DIM))
-    return np.concatenate([W1, np.zeros((n, HIDDEN_DIM)), W2], axis=1).astype(np.float32)
+    W1 = rng.normal(0, np.sqrt(2 / INPUTS), (n, INPUTS * neurons))
+    W2 = rng.normal(0, np.sqrt(2 / neurons), (n, neurons))
+    return np.concatenate([W1, np.zeros((n, neurons)), W2], axis=1).astype(np.float32)
+
+
+def grow(genome, neurons, rng=None):
+    """Mehr Neuronen, gleiches Spiel: Die neuen haben Ausgabegewicht 0.
+
+    Mit `rng` bekommen sie zufällige Eingabegewichte, damit ein Training sie nutzen kann.
+    """
+    W1, b1, W2 = unpack(genome[None])
+    more = neurons - len(b1[0])
+    new = np.zeros((INPUTS, more)) if rng is None else rng.normal(0, np.sqrt(2 / INPUTS), (INPUTS, more))
+    W1 = np.concatenate([W1[0], new], axis=1)
+    return np.concatenate([W1.ravel(), b1[0], np.zeros(more), W2[0], np.zeros(more)]).astype(np.float32)
 
 
 def add_before(genome):
@@ -86,8 +100,9 @@ def before_inputs(values, visible, card, before, options):
 
 def unpack(genomes):
     """Genome (B, 992) -> W1 (B, 29, 32), b1 (B, 32), W2 (B, 32)."""
-    W1, b1, W2 = np.split(genomes, [INPUTS * HIDDEN_DIM, (INPUTS + 1) * HIDDEN_DIM], axis=1)
-    return W1.reshape(len(genomes), INPUTS, HIDDEN_DIM), b1, W2
+    n = NEURONS[genomes.shape[1]]
+    W1, b1, W2 = np.split(genomes, [INPUTS * n, (INPUTS + 1) * n], axis=1)
+    return W1.reshape(len(genomes), INPUTS, n), b1, W2
 
 
 def split_columns(X):
@@ -127,7 +142,7 @@ class ColumnNet:
         card_values = np.arange(-2, 13, dtype=np.float32)[:, None]
         cards[:, :HIDDEN] += W1[:, SUM, None] * card_values / 36
         self.cards = cards
-        pairs = np.zeros((len(genomes), HIDDEN + 1, HIDDEN_DIM), dtype=np.float32)
+        pairs = np.zeros((len(genomes), HIDDEN + 1, W1.shape[2]), dtype=np.float32)
         pairs[:, :HIDDEN] = W1[:, SUM + 1, None] + W1[:, SUM + 2, None] * card_values / 12
         self.pairs = pairs                              # Index -1: kein Paar, Beitrag 0
         self.shared = W1[:, COLUMN_INPUTS:BEFORE]       # (B, 5, 32)
@@ -144,7 +159,7 @@ class ColumnNet:
         old = self.cards[who, kind]                                     # (G, 12, 32)
         column = kind.reshape(-1, 3, NUM_COLS)
         others = [np.roll(column, -i, axis=1).reshape(-1, NUM_SLOTS) for i in (1, 2)]
-        plain = old.reshape(-1, 3, NUM_COLS, HIDDEN_DIM).sum(axis=1)    # Spalten ohne Paar
+        plain = old.reshape(-1, 3, NUM_COLS, old.shape[2]).sum(axis=1)    # Spalten ohne Paar
         now = plain + self.pairs[who, _pair(*column.transpose(1, 0, 2))]
         now += self._before(bots, before, *column.transpose(1, 0, 2))
         # Tausch. Die Klammer ergibt bei gleicher Karte genau 0, siehe FastNet.

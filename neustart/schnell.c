@@ -4,7 +4,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { H = 32, IN = 29, GENOM = 992, ZU = 15, WEG = 16, AUF = 17, ARTEN = 18, MENGEN = 1140 };
+#ifndef H
+#define H 32                            // Neuronen, schnell.py übersetzt mit -DH=...
+#endif
+enum { IN = 29, GENOM = (IN + 2) * H, ZU = 15, WEG = 16, AUF = 17, ARTEN = 18, MENGEN = 1140 };
 static const float TIE = 1e-3f;
 
 typedef struct {
@@ -169,7 +172,7 @@ static int dreier(Tisch *t, int p) {                                    // Wert 
     return wert;
 }
 
-// genome (b, 992), seats (g, 3) mit -1 für den Regelbot, decks (g, 150), offen_start (g, 3, 2)
+// genome (b, GENOM), seats (g, 3) mit -1 für den Regelbot, decks (g, 150), offen_start (g, 3, 2)
 // Ergebnis: score, raw, turns (g, 3) und finisher (g). Rückgabe 0 oder -1 ohne Speicher.
 int spielen(int b, const float *genome, int g, const int32_t *seats, const int8_t *decks, const int8_t *offen_start,
             int32_t *score, int32_t *raw, int32_t *turns, int32_t *finisher) {

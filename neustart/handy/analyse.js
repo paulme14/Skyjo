@@ -16,7 +16,7 @@ const MAX_ZUEGE = 60, STILLSTAND = 20;
 // --- Schneller Bot -----------------------------------------------------------
 // Gleiche Entscheidungen wie S.botZug, aber jeder Spaltenwert wird nur einmal berechnet.
 // selbsttest() vergleicht beide Wege.
-const N = 32, VORSPIELER = 26 * N, BIAS = 29 * N, AUS = BIAS + N, ZU = 15, WEG = 16, AUF = 17;
+const N = g.length / 31, VORSPIELER = 26 * N, BIAS = 29 * N, AUS = BIAS + N, ZU = 15, WEG = 16, AUF = 17;
 const spalten = new Map(), spaltenwerte = new Map();
 // Beitrag einer Spalte aus drei Kartenarten (0-14 Werte, ZU, WEG, AUF) zu den Neuronen.
 function spalte(a, b, d) {

@@ -3,7 +3,7 @@
 const Spiel = (() => {
   const ZU = 0, OFFEN = 1, WEG = 2;                 // Zustand eines Slots
   const SPIELER = 3, SLOTS = 12, SPALTEN = 4;
-  const NEURONEN = 32, EINGABEN = 102;
+  const EINGABEN = 102;
 
   const reihe = n => Array.from({ length: n }, (_, i) => i);
   const zufall = n => Math.floor(Math.random() * n);
@@ -112,7 +112,7 @@ const Spiel = (() => {
 
   // --- Bot -----------------------------------------------------------------
   // Spaltennetz (spalten_net.py): dieselben Gewichte für alle vier Spalten.
-  // Genom: 29 x 32 Eingabegewichte, 32 Bias, 32 Ausgabegewichte.
+  // Genom mit n Neuronen: 29 x n Eingabegewichte, n Bias, n Ausgabegewichte. n = 32 oder 64.
   const JE_SPALTE = 29, TISCH = [76, 78, 79, 88, 89], GLEICH = 1e-3;
   function ladeBot(base64) {
     const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
@@ -120,7 +120,7 @@ const Spiel = (() => {
   }
   // Summe der vier Spaltenwerte. x sind die 102 Eingaben aus `eingaben`.
   function netzscore(g, x) {
-    const b1 = JE_SPALTE * NEURONEN, w2 = b1 + NEURONEN;
+    const NEURONEN = g.length / (JE_SPALTE + 2), b1 = JE_SPALTE * NEURONEN, w2 = b1 + NEURONEN;
     let summe = 0;
     for (let c = 0; c < SPALTEN; c++) {
       const sp = [...x.slice(c * 19, c * 19 + 19), x[80 + 2 * c], x[81 + 2 * c], ...TISCH.map(i => x[i]),

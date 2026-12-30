@@ -1,31 +1,38 @@
 """Ausführliches Training des Spaltennetzes mit dem schnellen Weg in C (schnell.py, braucht gcc oder clang).
 
-    python neustart/schnell_training.py --seed 1 --out lauf.npz --start neustart/bots_trainiert/tisch_bot_spalten.npz
+    python neustart/schnell_training.py --seed 1 --neuronen 64 --generations 1000 --out lauf.npz
 
 Gleicher Gedanke wie spalten_evolution.py, aber mit viel mehr Runden:
 - Jede Generation besteht aus der Mitte (Durchschnitt des besten Fünftels) und mutierten Kopien.
-- Alle spielen dieselben Runden gegen `RIVAL`, die Elite, frühere Mitten und Regelbots.
+- Alle spielen dieselben Runden gegen starke Bots, die Elite, frühere Mitten und Regelbots.
 - Fitness ist der Punktabstand zu den Gegnern (`ziel="partie"`).
-- Die Mutationsstärke sinkt gleichmäßig auf ein Zehntel.
+- Die Mutationsstärke sinkt gleichmäßig auf ein Zehntel (`--sigma-ende`). Dabei werden die
+  Unterschiede zwischen den Bots kleiner, also kann die Zahl der Runden wachsen (`--wachstum`).
 - Gespeichert wird die Mitte mit der besten Fitness auf festen Validierungsrunden.
+
+Alle zehn Generationen wird der Stand neben der Zieldatei gesichert (`.stand`). Derselbe Aufruf
+setzt einen abgebrochenen Lauf dort fort, mit demselben Ergebnis wie ohne Abbruch.
 """
 import argparse
 import csv
+import pickle
 import time
 from pathlib import Path
 
 import numpy as np
 
 import schnell
-from spalten_net import BEFORE, HIDDEN_DIM, INPUTS, random_columns
+from spalten_net import BEFORE, INPUTS, NEURONS, grow, random_columns
 from tisch_engine import PLAYERS, TableRounds, make_table_rounds
 from tisch_fitness import RULE_BOT, STALEMATE_PENALTY, load_table_bot
 
-RIVAL = Path(__file__).parent / "bots_trainiert" / "tisch_bot_spalten.npz"
-ELITE, FREEZE_EVERY, MAX_FROZEN, CHECK_EVERY = 5, 10, 10, 5
+BOTS = Path(__file__).parent / "bots_trainiert"
+RIVAL = BOTS / "tisch_bot_profi.npz"                    # Gegner in der Validierung
+STRONG = [RIVAL, BOTS / "tisch_bot_spalten.npz"]        # immer im Pool
+ELITE, FREEZE_EVERY, MAX_FROZEN, CHECK_EVERY = 5, 10, 10, 10
 BLOCK = 10                                          # so viele Bots spielen auf einmal, spart Speicher
 # Nur zum Auswählen des besten Bots, nie zum Trainieren oder für die Endmessung.
-VALIDATION = make_table_rounds(18_000, np.random.default_rng([778, 7]))
+VALIDATION = make_table_rounds(36_000, np.random.default_rng([778, 7]))
 
 
 def play_against(genomes, pool, opponents, rounds):
@@ -60,48 +67,84 @@ def validate(genomes, rival):
     return 100 + play_against(genomes, rival[None], opponents, VALIDATION).mean(axis=1)
 
 
+def load(path, neurons):
+    genome = load_table_bot(path)
+    return genome if NEURONS[len(genome)] == neurons else grow(genome, neurons)
+
+
 def train(generations, seed, out, start=None, rounds=1000, population=400, rule_bots=0.3,
-          sigma_start=0.1, before=True):
-    """before=False: Die Gewichte der drei Eingaben zum Vorspieler bleiben 0."""
+          sigma_start=0.1, before=True, neurons=32, sigma_end=0.1, growth=1.0):
+    """before=False: Die Gewichte der drei Eingaben zum Vorspieler bleiben 0.
+
+    sigma_end: Anteil der Mutationsstärke, der am Ende übrig ist.
+    growth: So viel mal mehr Runden spielt die letzte Generation als die erste.
+    """
     rng = np.random.default_rng([seed, 8])
-    middle = load_table_bot(start) if start else random_columns(1, rng)[0]
+    if start:
+        middle = load_table_bot(start)
+        if NEURONS[len(middle)] != neurons:
+            middle = grow(middle, neurons, rng)
+    else:
+        middle = random_columns(1, rng, neurons)[0]
     trained = np.ones(len(middle), dtype=np.float32)
     if not before:
-        trained[BEFORE * HIDDEN_DIM:INPUTS * HIDDEN_DIM] = 0
-    middle, rival = middle * trained, load_table_bot(RIVAL)
-    elite, frozen, best_validation = middle[None], [], -np.inf
+        trained[BEFORE * neurons:INPUTS * neurons] = 0
+    middle, rival = middle * trained, load(RIVAL, neurons)
+    strong = np.stack([load(path, neurons) for path in STRONG])
+    elite, frozen, best, best_validation, rows, first = middle[None], [], middle, -np.inf, [], 0
+    settings = [generations, seed, str(start), rounds, population, rule_bots, sigma_start, before, neurons,
+                sigma_end, growth]
     out = Path(str(out).removesuffix(".npz") + ".npz")
     out.parent.mkdir(parents=True, exist_ok=True)
-    with open(out.with_suffix(".csv"), "w", newline="") as file:
-        log = csv.writer(file)
-        log.writerow(["generation", "best_fitness", "middle_fitness", "sigma", "seconds", "validation"])
-        for generation in range(generations + 1):
-            begin = time.perf_counter()
-            validation = ""
-            if generation % CHECK_EVERY == 0 or generation == generations:
-                validation = round(float(validate(middle[None], rival)[0]), 3)
-                if validation > best_validation:
-                    best_validation = validation
-                    np.savez(out, genome=middle, generation=generation, seed=seed, validation_fitness=validation)
-            if generation == generations:
-                log.writerow([generation, "", "", "", "", validation])
-                break
-            sigma = sigma_start * 0.1 ** (generation / generations)
-            noise = rng.standard_normal((population - 1, len(middle)), dtype=np.float32)
-            genomes = np.concatenate([middle[None], middle + noise * trained * np.float32(sigma)])
-            pool = np.concatenate([rival[None], elite, *(f[None] for f in frozen)])
-            opponents = rng.integers(len(pool), size=(rounds, 2))
-            opponents[rng.random(opponents.shape) < rule_bots] = RULE_BOT
-            fit = 100 + play_against(genomes, pool, opponents, make_table_rounds(rounds, rng)).mean(axis=1)
-            ranking = np.argsort(-fit, kind="stable")
-            elite, middle = genomes[ranking[:ELITE]], genomes[ranking[:population // 5]].mean(axis=0)
-            if (generation + 1) % FREEZE_EVERY == 0:
-                frozen = [*frozen, middle][-MAX_FROZEN:]
-            log.writerow([generation, round(fit.max(), 2), round(fit[0], 2), round(sigma, 4),
-                          round(time.perf_counter() - begin, 2), validation])
-            file.flush()
-    with np.load(out) as saved:
-        return saved["genome"]
+    state = out.with_suffix(".stand")
+    if state.exists():
+        saved = pickle.loads(state.read_bytes())
+        if saved["settings"] != settings:
+            raise ValueError(f"{state} gehört zu einem Lauf mit anderen Einstellungen.")
+        first, middle, elite, frozen, best, best_validation, rows = (
+            saved[k] for k in ("first", "middle", "elite", "frozen", "best", "best_validation", "rows"))
+        rng.bit_generator.state = saved["rng"]
+
+    def save(generation):
+        part = state.with_suffix(".teil")
+        part.write_bytes(pickle.dumps(dict(
+            settings=settings, first=generation, middle=middle, elite=elite, frozen=frozen, best=best,
+            best_validation=best_validation, rows=rows, rng=rng.bit_generator.state)))
+        part.replace(state)
+        with open(out.with_suffix(".csv"), "w", newline="") as file:
+            log = csv.writer(file)
+            log.writerow(["generation", "best_fitness", "middle_fitness", "sigma", "rounds", "seconds", "validation"])
+            log.writerows(rows)
+
+    for generation in range(first, generations + 1):
+        begin = time.perf_counter()
+        validation = ""
+        if generation % CHECK_EVERY == 0 or generation == generations:
+            if generation > first:
+                save(generation)
+            validation = round(float(validate(middle[None], rival)[0]), 3)
+            if validation > best_validation:
+                best, best_validation = middle, validation
+                np.savez(out, genome=best, generation=generation, seed=seed, validation_fitness=validation)
+        if generation == generations:
+            rows.append([generation, "", "", "", "", "", validation])
+            save(generation + 1)
+            break
+        progress = generation / generations
+        sigma, many = sigma_start * sigma_end ** progress, round(rounds * growth ** progress)
+        noise = rng.standard_normal((population - 1, len(middle)), dtype=np.float32)
+        genomes = np.concatenate([middle[None], middle + noise * trained * np.float32(sigma)])
+        pool = np.concatenate([strong, elite, *(f[None] for f in frozen)])
+        opponents = rng.integers(len(pool), size=(many, 2))
+        opponents[rng.random(opponents.shape) < rule_bots] = RULE_BOT
+        fit = 100 + play_against(genomes, pool, opponents, make_table_rounds(many, rng)).mean(axis=1)
+        ranking = np.argsort(-fit, kind="stable")
+        elite, middle = genomes[ranking[:ELITE]], genomes[ranking[:population // 5]].mean(axis=0)
+        if (generation + 1) % FREEZE_EVERY == 0:
+            frozen = [*frozen, middle][-MAX_FROZEN:]
+        rows.append([generation, round(float(fit.max()), 2), round(float(fit[0]), 2), round(sigma, 4), many,
+                     round(time.perf_counter() - begin, 2), validation])
+    return best
 
 
 def main():
@@ -110,14 +153,17 @@ def main():
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--out", default="lauf.npz", help="Zieldatei, der Verlauf kommt daneben als .csv")
     parser.add_argument("--start", help="Spaltennetz, mit dem das Training beginnt, sonst zufällig")
-    parser.add_argument("--runden", type=int, default=1000, help="Runden pro Bot und Generation")
+    parser.add_argument("--neuronen", type=int, choices=sorted(NEURONS.values()), default=32)
+    parser.add_argument("--runden", type=int, default=1000, help="Runden pro Bot und Generation, am Anfang")
+    parser.add_argument("--wachstum", type=float, default=1.0, help="Faktor für die Runden bis zum Ende")
     parser.add_argument("--bots", type=int, default=400, help="Bots pro Generation")
     parser.add_argument("--regelbots", type=float, default=0.3, help="Anteil der Regelbots unter den Gegnern")
     parser.add_argument("--sigma", type=float, default=0.1, help="Mutationsstärke am Anfang")
+    parser.add_argument("--sigma-ende", type=float, default=0.1, help="Anteil davon, der am Ende übrig ist")
     parser.add_argument("--ohne-vorspieler", action="store_true", help="Eingaben zum Vorspieler nicht nutzen")
     args = parser.parse_args()
     train(args.generations, args.seed, args.out, args.start, args.runden, args.bots, args.regelbots,
-          args.sigma, not args.ohne_vorspieler)
+          args.sigma, not args.ohne_vorspieler, args.neuronen, args.sigma_ende, args.wachstum)
 
 
 if __name__ == "__main__":
