@@ -1,6 +1,7 @@
 // Sucht Schwachstellen in aufgezeichneten Runden.
 // Start: node neustart/handy/analyse.js RUNDEN.json [Proben=400] [Spieler: 0,1,2]
 //        node neustart/handy/analyse.js --selbst 20 [Proben]     (Bot gegen sich selbst)
+// Mit BOT_JS=/pfad/bot.js spielt ein anderer Bot weiter.
 //
 // Für jede Entscheidung wird jeder mögliche Zug viele Male zu Ende gespielt. Dabei
 // werden die Karten, die der Spieler nicht kennen kann, jedes Mal neu verteilt, und
@@ -10,7 +11,8 @@
 // sähe der Sieger durch Glück zu gut aus. Kosten können deshalb leicht negativ sein.
 const { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 const fs = require('fs'), path = require('path');
-const S = require('./spiel.js'), g = S.ladeBot(require('./bot.js'));
+const S = require('./spiel.js'), g = S.ladeBot(require(process.env.BOT_JS || './bot.js'));
+const voll = g.length % 60 === 0 ? require('./schnell_voll.js')(g) : null;       // volles Netz (voll_net.py)
 const MAX_ZUEGE = 60, STILLSTAND = 20;
 
 // --- Schneller Bot -----------------------------------------------------------
@@ -63,6 +65,7 @@ function wert(a, b, d, unbekannt, letzte, rueck, vorsprung) {
 }
 const code = new Int8Array(12);
 function schnellerZug(r) {
+  if (voll) return voll(r);
   const p = r.dran, sicht = r.sicht[p], w = r.werte[p], arten = [], slots = [], scores = [];
   let zu = 0;
   for (let s = 0; s < 12; s++) { code[s] = sicht[s] === S.ZU ? (zu++, ZU) : sicht[s] === S.WEG ? WEG : w[s] + 2; }
