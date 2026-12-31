@@ -18,6 +18,7 @@ import argparse
 import csv
 import pickle
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -32,6 +33,7 @@ BOTS = Path(__file__).parent / "bots_trainiert"
 RIVAL = BOTS / "tisch_bot_meister.npz"                  # Gegner in der Validierung
 STRONG = [RIVAL, BOTS / "tisch_bot_profi.npz"]          # immer im Pool
 ELITE, FREEZE_EVERY, MAX_FROZEN, CHECK_EVERY = 5, 10, 10, 10
+KERNE = 1                                           # so viele Blöcke rechnen gleichzeitig (`--kerne`)
 BLOCK = 10                                          # so viele Bots spielen auf einmal, spart Speicher
 # Nur zum Auswählen des besten Bots, nie zum Trainieren oder für die Endmessung.
 VALIDATION = make_table_rounds(36_000, np.random.default_rng([778, 7]))
@@ -43,8 +45,8 @@ def play_against(genomes, pool, opponents, rounds):
     pool = pool if isinstance(pool, list) else [pool]
     r = len(rounds.decks)
     table, own_seat = np.arange(r), np.arange(r) % PLAYERS
-    margins = []
-    for i in range(0, len(genomes), BLOCK):
+
+    def margins(i):
         block = genomes[i:i + BLOCK]
         b = len(block)
         seats = np.zeros((b, r, PLAYERS), dtype=np.int64)
@@ -57,8 +59,10 @@ def play_against(genomes, pool, opponents, rounds):
         score = result["score"].reshape(b, r, PLAYERS)
         own = score[:, table, own_seat]
         stalemate = result["finisher"].reshape(b, r) < 0
-        margins.append((score.sum(axis=2) - own) / (PLAYERS - 1) - own - STALEMATE_PENALTY * stalemate)
-    return np.concatenate(margins)
+        return (score.sum(axis=2) - own) / (PLAYERS - 1) - own - STALEMATE_PENALTY * stalemate
+
+    with ThreadPoolExecutor(KERNE) as workers:                  # C rechnet ohne Sperre, Reihenfolge bleibt
+        return np.concatenate(list(workers.map(margins, range(0, len(genomes), BLOCK))))
 
 
 def validate(genomes, rival):
@@ -171,7 +175,10 @@ def main():
     parser.add_argument("--sigma-ende", type=float, default=0.1, help="Anteil davon, der am Ende übrig ist")
     parser.add_argument("--ohne-vorspieler", action="store_true", help="Eingaben zum Vorspieler nicht nutzen")
     parser.add_argument("--voll", action="store_true", help="volles Netz mit 58 Eingaben je Spalte")
+    parser.add_argument("--kerne", type=int, default=1, help="Prozessorkerne, am Ergebnis ändert das nichts")
     args = parser.parse_args()
+    global KERNE
+    KERNE = args.kerne
     train(args.generations, args.seed, args.out, args.start, args.runden, args.bots, args.regelbots,
           args.sigma, not args.ohne_vorspieler, args.neuronen, args.sigma_ende, args.wachstum, args.voll)
 
