@@ -249,7 +249,7 @@ Pauls Idee: Hat der Spieler direkt vor mir dieselbe hohe Karte offen wie ich, ka
 
 ## Stufe 8: ausführliches Training (30.12.2026)
 
-Bester Bot: `bots_trainiert/tisch_bot_profi.npz`, er spielt jetzt in der App.
+Damals bester Bot: `bots_trainiert/tisch_bot_profi.npz`.
 
 **Schneller Weg** (`schnell.c`, `schnell.py`): der Dreiertisch in C, 11- bis 16-mal so schnell wie NumPy, nur für Spaltennetze und Regelbots. Er ist freiwillig und braucht gcc oder clang. `test_schnell.py` vergleicht ihn Runde für Runde mit dem NumPy-Weg (15.000 von 15.000 gleich).
 
@@ -264,4 +264,27 @@ Aufruf für den besten Bot: `schnell_training.py --seed 1 --ohne-vorspieler`
 | C: von tisch_bot_spalten aus, ohne Vorspieler | 34,6 % | 38,0 % | 0,7 | 50,3 % |
 | D: von tisch_bot_spalten aus, mit Vorspieler | 34,5 % | 37,9 % | 0,6 | 50,2 % |
 
-A, C und D sind gleich stark. Gewählt wurde A nach den Validierungsrunden. Ab etwa Generation 250 stieg die Kurve kaum noch. Das spricht dafür, dass dieses Netz mit diesen Eingaben nahe an seiner Grenze ist.
+A, C und D sind gleich stark. Gewählt wurde A nach den Validierungsrunden. Ab etwa Generation 250 stieg die Kurve kaum noch. Die Vermutung, das Netz sei damit an seiner Grenze, war falsch, siehe Stufe 9.
+
+## Stufe 9: 64 Neuronen über Nacht (31.12.2026)
+
+Bester Bot: `bots_trainiert/tisch_bot_meister.npz` (Lauf C), er spielt jetzt in der App. 1984 Gewichte.
+
+**Training:** vier Läufe mit je 900 Generationen, zusammen gut neun Stunden. Jeder der 400 Bots spielt am Anfang 1.000, am Ende 4.000 Runden pro Generation. Gegner im Pool sind auch `tisch_bot_profi` und `tisch_bot_spalten`.
+Gemeinsam: `schnell_training.py --generations 900 --runden 1000 --wachstum 4 --ohne-vorspieler`
+
+- A, B: `--neuronen 64 --sigma-ende 0.07`, Startwerte 11 und 12, von null
+- C: `--neuronen 64 --start tisch_bot_profi.npz --sigma 0.04 --sigma-ende 0.15 --seed 13`
+- D: wie C, aber mit `--neuronen 32`
+
+| 300.000 frische Runden | Runden gegen 2 profi | Partien bis 100 (nachgestellt) | Punktabstand | Runden gegen 2 Regelbots | Punktabstand gegen 2 D |
+|---|---|---|---|---|---|
+| tisch_bot_profi | 33,0 % | 33,4 % | 0,00 | 50,2 % | |
+| A, 64 von null | 36,4 % | 40,0 % | 0,92 | 52,8 % | 0,00 |
+| B, 64 von null | 37,1 % | 40,6 % | 1,03 | 52,6 % | 0,10 |
+| C, 64 vom Profi aus (**meister**) | 36,7 % | 40,6 % | 1,04 | 52,7 % | 0,11 |
+| D, 32 vom Profi aus | 35,9 % | 39,4 % | 0,90 | 52,6 % | -0,04 |
+
+Unsicherheit: Runden +- 0,2 Prozentpunkte, Abstand +- 0,05.
+
+**Ergebnis:** Der größte Teil des Fortschritts kommt vom längeren und genaueren Training, denn auch D mit 32 Neuronen schafft ihn. Das größere Netz bringt nur wenig dazu (etwa 0,1 Punkte). Gewählt wurde C nach den Validierungsrunden, fast gleichauf mit D. In den letzten 200 Generationen stieg keine Kurve mehr nennenswert.
