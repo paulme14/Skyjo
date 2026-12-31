@@ -12,13 +12,15 @@ enum { ALT = 29, IN = 58, NEU = IN - ALT, ZAHLEN = 8, STUFE2 = 32,
        GENOM = (IN + 2) * H + H * ZAHLEN + ZAHLEN * STUFE2 + 2 * STUFE2, ZU = 15, WEG = 16, AUF = 17, ARTEN = 18, MENGEN = 1140 };
 static const float TIE = 1e-3f;
 
+typedef float V16 __attribute__((vector_size(64)));     // 16 Zahlen auf einmal
+
 typedef struct {
     float spalte[MENGEN][H];            // Beitrag einer Spalte aus drei Kartenarten samt Paar
     float bias[H], w2[H], tisch[5][H], vor[3][H];
     int nutzt_vor, art;
     float mehr[NEU][H];                 // Gewichte der Eingaben 29 bis 57, nur volle und mehrstufige Netze
-    float zahlen[ZAHLEN][H];            // Neuronen einer Spalte -> ihre 8 Zahlen
-    float stufe2[ZAHLEN][STUFE2], bias2[STUFE2], aus2[STUFE2];
+    V16 zahlen[H];                      // je Neuron: Gewichte zu den 8 Zahlen, an Stelle 8 zum Spaltenwert
+    V16 stufe2[ZAHLEN][STUFE2 / 16], bias2[STUFE2 / 16], aus2[STUFE2 / 16];
 } Netz;
 
 static int menge[ARTEN][ARTEN][ARTEN];          // drei Kartenarten, Reihenfolge egal -> Nummer
@@ -61,9 +63,13 @@ static void netz_bauen(Netz *z, const float *g, int art) {
     z->nutzt_vor = 0;
     z->art = art;
     const float *v = g + (IN + 2) * H, *u = v + H * ZAHLEN, *b2 = u + ZAHLEN * STUFE2, *a2 = b2 + STUFE2;
-    for (int h = 0; h < H; h++) for (int i = 0; i < ZAHLEN; i++) z->zahlen[i][h] = v[h * ZAHLEN + i];
-    for (int i = 0; i < ZAHLEN; i++) for (int j = 0; j < STUFE2; j++) z->stufe2[i][j] = u[i * STUFE2 + j];
-    for (int j = 0; j < STUFE2; j++) { z->bias2[j] = b2[j]; z->aus2[j] = a2[j]; }
+    for (int h = 0; h < H; h++) {
+        z->zahlen[h] = (V16){0};
+        for (int i = 0; i < ZAHLEN; i++) z->zahlen[h][i] = v[h * ZAHLEN + i];
+        z->zahlen[h][ZAHLEN] = g[IN * H + H + h];
+    }
+    for (int i = 0; i < ZAHLEN; i++) for (int j = 0; j < STUFE2; j++) z->stufe2[i][j / 16][j % 16] = u[i * STUFE2 + j];
+    for (int j = 0; j < STUFE2; j++) { z->bias2[j / 16][j % 16] = b2[j]; z->aus2[j / 16][j % 16] = a2[j]; }
     for (int i = 0; i < NEU; i++) for (int h = 0; h < H; h++) z->mehr[i][h] = W(ALT + i, h);
     for (int h = 0; h < H; h++) {
         for (int i = 0; i < 5; i++) z->tisch[i][h] = W(21 + i, h);
@@ -218,18 +224,23 @@ static inline void dazu(const Netz *z, const float *x, const float *bias, int fr
 // Netzscore aus den über die Spalten addierten Neuronen: Summe der Spaltenwerte plus Korrektur der zweiten Stufe.
 static inline float ausgabe(const Netz *z, const float *n) {
     float y = 0;
-    for (int h = 0; h < H; h++) y += n[h] * z->w2[h];
-    if (z->art < 2) return y;
-    float s[STUFE2];
-    for (int j = 0; j < STUFE2; j++) s[j] = z->bias2[j];
-    for (int i = 0; i < ZAHLEN; i++) {
-        const float *v = z->zahlen[i], *u = z->stufe2[i];
-        float zahl = 0;
-        for (int h = 0; h < H; h++) zahl += n[h] * v[h];
-        for (int j = 0; j < STUFE2; j++) s[j] += zahl * u[j];
+    if (z->art < 2) {
+        for (int h = 0; h < H; h++) y += n[h] * z->w2[h];
+        return y;
     }
-    for (int j = 0; j < STUFE2; j++) y += (s[j] > 0 ? s[j] : 0) * z->aus2[j];
-    return y;
+    V16 a = {0}, b = {0}, c = {0}, d = {0};                             // vier Teilsummen, damit nichts aufeinander wartet
+    const V16 *v = z->zahlen;
+    for (int h = 0; h < H; h += 4) { a += v[h] * n[h]; b += v[h + 1] * n[h + 1]; c += v[h + 2] * n[h + 2]; d += v[h + 3] * n[h + 3]; }
+    float zahlen[16] __attribute__((aligned(64)));
+    *(V16 *)zahlen = (a + b) + (c + d);
+    float s[STUFE2] __attribute__((aligned(64)));
+    const float *u = (const float *)z->stufe2, *b2 = (const float *)z->bias2, *a2 = (const float *)z->aus2;
+    const float z0 = zahlen[0], z1 = zahlen[1], z2 = zahlen[2], z3 = zahlen[3], z4 = zahlen[4], z5 = zahlen[5], z6 = zahlen[6], z7 = zahlen[7];
+    for (int j = 0; j < STUFE2; j++)
+        s[j] = b2[j] + z0 * u[j] + z1 * u[STUFE2 + j] + z2 * u[2 * STUFE2 + j] + z3 * u[3 * STUFE2 + j]
+             + z4 * u[4 * STUFE2 + j] + z5 * u[5 * STUFE2 + j] + z6 * u[6 * STUFE2 + j] + z7 * u[7 * STUFE2 + j];
+    for (int j = 0; j < STUFE2; j++) y += (s[j] > 0 ? s[j] : 0) * a2[j];
+    return y + zahlen[ZAHLEN];
 }
 
 // Netzscore: alle vier Spalten auf einmal, Spalte c ist durch x mit der Nummer nr ersetzt.

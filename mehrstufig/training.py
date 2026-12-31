@@ -5,6 +5,7 @@
 - Jede Generation besteht aus der Mitte (Durchschnitt des besten Fünftels) und mutierten Kopien.
 - Alle spielen dieselben Runden gegen Großmeister und Meister, die Elite, frühere Mitten und Regelbots.
 - Fitness ist 100 + Punktabstand zu den Gegnern, 20 Strafpunkte bei Stillstand.
+- Die Gewichte vom Großmeister sind schon gut und mutieren nur halb so stark wie die neuen.
 - Die Mutationsstärke sinkt, die Zahl der Runden wächst.
 - Gespeichert wird die Mitte mit der besten Fitness auf festen Validierungsrunden.
 - Mit `--ohne-stufe2` bleibt die Korrektur 0: der Vergleich, ob die zweite Stufe etwas bringt.
@@ -26,6 +27,7 @@ from spiel import REGELBOT, Runden, neue_runden, spiele
 
 ELITE, FREEZE_EVERY, MAX_FROZEN, CHECK_EVERY = 5, 10, 10, 10
 BLOCK = 10                              # so viele Bots spielen auf einmal, spart Speicher
+SCHONUNG = 0.5                          # Mutationsstärke der alten Gewichte gegenüber den neuen
 STRAFE = 20                             # bei Stillstand
 RIVALE = lade("tisch_bot_grossmeister")[None]
 STARK = [RIVALE, lade("tisch_bot_meister")[None]]       # immer unter den Gegnern
@@ -66,18 +68,19 @@ def validiere(genome):
     return 100 + abstaende(genome[None], [RIVALE], opponents, VALIDIERUNG).mean()
 
 
-def trainiere(generations, seed, out, rounds=1000, growth=3.0, population=400, rule_bots=0.3,
+def trainiere(generations, seed, out, rounds=1000, growth=2.0, population=400, rule_bots=0.3,
               sigma_start=0.04, sigma_end=0.15, stufe2=True, kerne=1):
     """sigma_end: Anteil der Mutationsstärke am Ende. growth: so viel mal mehr Runden am Ende."""
     rng = np.random.default_rng([seed, 9])
     neurons = np.load(Path(__file__).parent / "messung" / "neuronen.npz")
     middle = aus_grossmeister(RIVALE[0], rng, neurons["mittel"], neurons["streuung"])
     trained = np.ones(len(middle), dtype=np.float32)
+    trained[:ZWEITE_STUFE.start] = SCHONUNG
     trained[UNBENUTZT * NEURONEN:(UNBENUTZT + 1) * NEURONEN] = 0
     if not stufe2:
         trained[ZWEITE_STUFE] = 0
     elite, frozen, best, best_validation, rows, first = middle[None], [], middle, -np.inf, [], 0
-    settings = [generations, seed, rounds, growth, population, rule_bots, sigma_start, sigma_end, stufe2]
+    settings = [generations, seed, rounds, growth, population, rule_bots, sigma_start, sigma_end, stufe2, SCHONUNG]
     out = Path(str(out).removesuffix(".npz") + ".npz")
     out.parent.mkdir(parents=True, exist_ok=True)
     state = out.with_suffix(".stand")
@@ -132,11 +135,11 @@ def trainiere(generations, seed, out, rounds=1000, growth=3.0, population=400, r
 
 def main():
     parser = argparse.ArgumentParser(description="Trainiert das mehrstufige Netz.")
-    parser.add_argument("--generations", type=int, default=600)
+    parser.add_argument("--generations", type=int, default=400)
     parser.add_argument("--seed", type=int, default=31)
     parser.add_argument("--out", default="lauf.npz", help="Zieldatei, der Verlauf kommt daneben als .csv")
     parser.add_argument("--runden", type=int, default=1000, help="Runden pro Bot und Generation, am Anfang")
-    parser.add_argument("--wachstum", type=float, default=3.0, help="Faktor für die Runden bis zum Ende")
+    parser.add_argument("--wachstum", type=float, default=2.0, help="Faktor für die Runden bis zum Ende")
     parser.add_argument("--bots", type=int, default=400, help="Bots pro Generation")
     parser.add_argument("--regelbots", type=float, default=0.3, help="Anteil der Regelbots unter den Gegnern")
     parser.add_argument("--sigma", type=float, default=0.04, help="Mutationsstärke am Anfang")
