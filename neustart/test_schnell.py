@@ -43,9 +43,9 @@ def test_grow():
         assert (schnell.play_table(big[None], seats, rounds)["score"] != want).any(axis=1).mean() <= 0.001
 
 
-def test_resume():
+def test_resume(**more):
     """Ein abgebrochener Lauf endet genauso wie einer ohne Unterbrechung."""
-    options = dict(rounds=60, population=20, neurons=64, before=False, growth=2.0)
+    options = dict(rounds=60, population=20, neurons=64, before=False, growth=2.0, **more)
     class Stop(Exception):
         pass
     real = schnell_training.make_table_rounds
@@ -69,7 +69,7 @@ def test_resume():
         ends = [pickle.loads((Path(folder) / f"{n}.stand").read_bytes()) for n in "ab"]
     assert (whole == again).all() and (ends[0]["middle"] == ends[1]["middle"]).all()
     assert [r[:5] for r in ends[0]["rows"]] == [r[:5] for r in ends[1]["rows"]] and len(ends[0]["rows"]) == 26
-    assert not whole[26 * 64:29 * 64].any()
+    assert not (whole[17 * 64:18 * 64] if more else whole[26 * 64:29 * 64]).any()
 
 
 def main():
@@ -88,6 +88,7 @@ def main():
     assert compare(big, 3000, 7) <= 0.001
     test_grow()
     test_resume()
+    test_resume(full=True)
     rounds = make_table_rounds(3000, rng)
     rules = [play(best[None], np.full((3000, 3), -1), rounds) for play in (fit.play_table, schnell.play_table)]
     assert all((rules[0][k] == rules[1][k]).all() for k in rules[0])        # Regelbots rechnen ganzzahlig

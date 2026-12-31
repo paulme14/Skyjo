@@ -8,6 +8,7 @@ Gleicher Gedanke wie spalten_evolution.py, aber mit viel mehr Runden:
 - Fitness ist der Punktabstand zu den Gegnern (`ziel="partie"`).
 - Die Mutationsstärke sinkt gleichmäßig auf ein Zehntel (`--sigma-ende`). Dabei werden die
   Unterschiede zwischen den Bots kleiner, also kann die Zahl der Runden wachsen (`--wachstum`).
+- Mit `--voll` wird ein volles Netz trainiert (voll_net.py), auch aus einem Spaltennetz als Start.
 - Gespeichert wird die Mitte mit der besten Fitness auf festen Validierungsrunden.
 
 Alle zehn Generationen wird der Stand neben der Zieldatei gesichert (`.stand`). Derselbe Aufruf
@@ -25,10 +26,11 @@ import schnell
 from spalten_net import BEFORE, INPUTS, NEURONS, grow, random_columns
 from tisch_engine import PLAYERS, TableRounds, make_table_rounds
 from tisch_fitness import RULE_BOT, STALEMATE_PENALTY, load_table_bot
+from voll_net import NEURONS_ALL, UNUSED, VOLL, add_full, random_full
 
 BOTS = Path(__file__).parent / "bots_trainiert"
-RIVAL = BOTS / "tisch_bot_profi.npz"                    # Gegner in der Validierung
-STRONG = [RIVAL, BOTS / "tisch_bot_spalten.npz"]        # immer im Pool
+RIVAL = BOTS / "tisch_bot_meister.npz"                  # Gegner in der Validierung
+STRONG = [RIVAL, BOTS / "tisch_bot_profi.npz"]          # immer im Pool
 ELITE, FREEZE_EVERY, MAX_FROZEN, CHECK_EVERY = 5, 10, 10, 10
 BLOCK = 10                                          # so viele Bots spielen auf einmal, spart Speicher
 # Nur zum Auswählen des besten Bots, nie zum Trainieren oder für die Endmessung.
@@ -36,7 +38,9 @@ VALIDATION = make_table_rounds(36_000, np.random.default_rng([778, 7]))
 
 
 def play_against(genomes, pool, opponents, rounds):
-    """Punktabstand (B, R) samt Strafpunkten. Sitze wie in `tisch_fitness.evaluate_against`."""
+    """Punktabstand (B, R) samt Strafpunkten. pool: ein Array oder eine Liste davon.
+    Sitze wie in `tisch_fitness.evaluate_against`."""
+    pool = pool if isinstance(pool, list) else [pool]
     r = len(rounds.decks)
     table, own_seat = np.arange(r), np.arange(r) % PLAYERS
     margins = []
@@ -49,7 +53,7 @@ def play_against(genomes, pool, opponents, rounds):
             seats[:, table, (own_seat + 1 + k) % PLAYERS] = np.where(
                 opponents[:, k] == RULE_BOT, RULE_BOT, b + opponents[:, k])
         many = TableRounds(np.tile(rounds.decks, (b, 1)), np.tile(rounds.open_slots, (b, 1, 1)))
-        result = schnell.play_table([block, pool], seats.reshape(-1, PLAYERS), many)
+        result = schnell.play_table([block, *pool], seats.reshape(-1, PLAYERS), many)
         score = result["score"].reshape(b, r, PLAYERS)
         own = score[:, table, own_seat]
         stalemate = result["finisher"].reshape(b, r) < 0
@@ -69,12 +73,13 @@ def validate(genomes, rival):
 
 def load(path, neurons):
     genome = load_table_bot(path)
-    return genome if NEURONS[len(genome)] == neurons else grow(genome, neurons)
+    return genome if NEURONS_ALL[len(genome)] == neurons else grow(genome, neurons)
 
 
 def train(generations, seed, out, start=None, rounds=1000, population=400, rule_bots=0.3,
-          sigma_start=0.1, before=True, neurons=32, sigma_end=0.1, growth=1.0):
-    """before=False: Die Gewichte der drei Eingaben zum Vorspieler bleiben 0.
+          sigma_start=0.1, before=True, neurons=32, sigma_end=0.1, growth=1.0, full=False):
+    """full: volles Netz mit 58 Eingaben je Spalte, `before` gilt dann nicht.
+    before=False: Die Gewichte der drei Eingaben zum Vorspieler bleiben 0.
 
     sigma_end: Anteil der Mutationsstärke, der am Ende übrig ist.
     growth: So viel mal mehr Runden spielt die letzte Generation als die erste.
@@ -82,18 +87,22 @@ def train(generations, seed, out, start=None, rounds=1000, population=400, rule_
     rng = np.random.default_rng([seed, 8])
     if start:
         middle = load_table_bot(start)
-        if NEURONS[len(middle)] != neurons:
+        if NEURONS_ALL[len(middle)] != neurons:
             middle = grow(middle, neurons, rng)
+        if full and len(middle) not in VOLL:
+            middle = add_full(middle[None])[0]
     else:
-        middle = random_columns(1, rng, neurons)[0]
+        middle = (random_full if full else random_columns)(1, rng, neurons)[0]
     trained = np.ones(len(middle), dtype=np.float32)
-    if not before:
+    if full:
+        trained[UNUSED * neurons:(UNUSED + 1) * neurons] = 0
+    elif not before:
         trained[BEFORE * neurons:INPUTS * neurons] = 0
     middle, rival = middle * trained, load(RIVAL, neurons)
     strong = np.stack([load(path, neurons) for path in STRONG])
     elite, frozen, best, best_validation, rows, first = middle[None], [], middle, -np.inf, [], 0
     settings = [generations, seed, str(start), rounds, population, rule_bots, sigma_start, before, neurons,
-                sigma_end, growth]
+                sigma_end, growth, full]
     out = Path(str(out).removesuffix(".npz") + ".npz")
     out.parent.mkdir(parents=True, exist_ok=True)
     state = out.with_suffix(".stand")
@@ -134,8 +143,8 @@ def train(generations, seed, out, start=None, rounds=1000, population=400, rule_
         sigma, many = sigma_start * sigma_end ** progress, round(rounds * growth ** progress)
         noise = rng.standard_normal((population - 1, len(middle)), dtype=np.float32)
         genomes = np.concatenate([middle[None], middle + noise * trained * np.float32(sigma)])
-        pool = np.concatenate([strong, elite, *(f[None] for f in frozen)])
-        opponents = rng.integers(len(pool), size=(many, 2))
+        pool = [strong, elite, *(f[None] for f in frozen)]
+        opponents = rng.integers(sum(map(len, pool)), size=(many, 2))
         opponents[rng.random(opponents.shape) < rule_bots] = RULE_BOT
         fit = 100 + play_against(genomes, pool, opponents, make_table_rounds(many, rng)).mean(axis=1)
         ranking = np.argsort(-fit, kind="stable")
@@ -161,9 +170,10 @@ def main():
     parser.add_argument("--sigma", type=float, default=0.1, help="Mutationsstärke am Anfang")
     parser.add_argument("--sigma-ende", type=float, default=0.1, help="Anteil davon, der am Ende übrig ist")
     parser.add_argument("--ohne-vorspieler", action="store_true", help="Eingaben zum Vorspieler nicht nutzen")
+    parser.add_argument("--voll", action="store_true", help="volles Netz mit 58 Eingaben je Spalte")
     args = parser.parse_args()
     train(args.generations, args.seed, args.out, args.start, args.runden, args.bots, args.regelbots,
-          args.sigma, not args.ohne_vorspieler, args.neuronen, args.sigma_ende, args.wachstum)
+          args.sigma, not args.ohne_vorspieler, args.neuronen, args.sigma_ende, args.wachstum, args.voll)
 
 
 if __name__ == "__main__":

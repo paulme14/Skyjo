@@ -113,24 +113,30 @@ const Spiel = (() => {
   // --- Bot -----------------------------------------------------------------
   // Spaltennetz (spalten_net.py): dieselben Gewichte für alle vier Spalten.
   // Genom mit n Neuronen: 29 x n Eingabegewichte, n Bias, n Ausgabegewichte. n = 32 oder 64.
-  const JE_SPALTE = 29, TISCH = [76, 78, 79, 88, 89], GLEICH = 1e-3;
+  // Volles Netz (voll_net.py): genauso, aber mit 58 Eingaben.
+  const istVoll = g => g.length === 60 * 32 || g.length === 60 * 64, TISCH = [76, 78, 79, 88, 89], GLEICH = 1e-3;
   function ladeBot(base64) {
     const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
     return new Float32Array(bytes.buffer);
   }
+  // Ausgabe des Netzes für die Eingaben sp einer Spalte.
+  function spaltenwert(g, sp) {
+    const n = sp.length, NEURONEN = g.length / (n + 2), b1 = n * NEURONEN, w2 = b1 + NEURONEN;
+    let summe = 0;
+    for (let h = 0; h < NEURONEN; h++) {
+      let a = g[b1 + h];
+      for (let i = 0; i < n; i++) if (sp[i] !== 0) a += sp[i] * g[i * NEURONEN + h];
+      if (a > 0) summe += a * g[w2 + h];
+    }
+    return summe;
+  }
+  // Die 29 Eingaben der Spalte c aus den 102 Eingaben x.
+  const spalteAus = (x, c) => [...x.slice(c * 19, c * 19 + 19), x[80 + 2 * c], x[81 + 2 * c], ...TISCH.map(i => x[i]),
+                               ...x.slice(90 + 3 * c, 93 + 3 * c)];
   // Summe der vier Spaltenwerte. x sind die 102 Eingaben aus `eingaben`.
   function netzscore(g, x) {
-    const NEURONEN = g.length / (JE_SPALTE + 2), b1 = JE_SPALTE * NEURONEN, w2 = b1 + NEURONEN;
     let summe = 0;
-    for (let c = 0; c < SPALTEN; c++) {
-      const sp = [...x.slice(c * 19, c * 19 + 19), x[80 + 2 * c], x[81 + 2 * c], ...TISCH.map(i => x[i]),
-                  ...x.slice(90 + 3 * c, 93 + 3 * c)];
-      for (let h = 0; h < NEURONEN; h++) {
-        let a = g[b1 + h];
-        for (let i = 0; i < JE_SPALTE; i++) if (sp[i] !== 0) a += sp[i] * g[i * NEURONEN + h];
-        if (a > 0) summe += a * g[w2 + h];
-      }
-    }
+    for (let c = 0; c < SPALTEN; c++) summe += spaltenwert(g, spalteAus(x, c));
     return summe;
   }
 
@@ -173,9 +179,58 @@ const Spiel = (() => {
     return x;
   }
 
+  // Wie oft jeder Wert -2..12 noch unbekannt ist: im Stapel oder irgendwo verdeckt.
+  function unbekannte(r) {
+    const n = Array(15).fill(10); n[0] = 5; n[2] = 15;
+    r.werte.forEach((w, q) => w.forEach((v, i) => { if (r.sicht[q][i] === OFFEN) n[v + 2]--; }));
+    r.ablage.forEach(v => n[v + 2]--);
+    if (r.gezogen !== null) n[r.gezogen + 2]--;
+    return n;
+  }
+
+  // Netzscore eines vollen Netzes, Eingaben wie in voll_net.py. karte kommt auf slot,
+  // slot = -1: vom Stapel ziehen. abgelegt: Karte für die Ablage oder null, wenn unbekannt.
+  function scoreVoll(g, r, slot, karte, abgelegt, unb) {
+    const p = r.dran, nach = (p + 1) % SPIELER, vor = (p + 2) % SPIELER, x = eingaben(r, slot, karte, slot < 0);
+    const rest = unb.reduce((a, b) => a + b, 0), anteile = unb.map((n, k) => 10 * (n / rest - (k === 0 ? 5 : k === 2 ? 15 : 10) / 150));
+    const spalten = reihe(SPALTEN).map(c => {
+      const s = [c, c + 4, c + 8].filter(i => i === slot || r.sicht[p][i] === OFFEN).map(i => (i === slot ? karte : r.werte[p][i]));
+      const entfernt = r.sicht[p][c] === WEG || (s.length === 3 && s[0] === s[1] && s[1] === s[2]);
+      return { karten: entfernt ? [] : s.sort((a, b) => b - a), entfernt };
+    });
+    const frei = spalten.map(s => !s.entfernt && s.karten.every(v => v > 0));
+    if (slot >= 0 && spalten[slot % 4].entfernt) abgelegt = karte;          // mein Dreier liegt oben
+    const offenBei = (q, v) => r.werte[q].filter((w, i) => w === v && r.sicht[q][i] === OFFEN).length;
+    let ablage = [0, 0, 0];
+    if (slot >= 0 && abgelegt === null) ablage = [0, 0, 1];
+    else if (slot >= 0) {
+      const dreierBei = nach !== r.beender && reihe(SPALTEN).some(c =>
+        [c, c + 4, c + 8].filter(i => r.sicht[nach][i] === OFFEN && r.werte[nach][i] === abgelegt).length === 2);
+      ablage = [dreierBei ? 1 : 0, abgelegt / 12, 0];
+    }
+    const drei = (s, f) => reihe(3).map(i => (i < s.karten.length ? f(s.karten[i]) : 0));
+    return spalten.reduce((summe, s, c) => summe + spaltenwert(g, [
+      ...spalteAus(x, c), ...anteile, ...drei(s, v => unb[v + 2] / 5), ...drei(s, v => offenBei(nach, v)),
+      frei.filter((f, d) => f && d !== c).length / 3,
+      verdeckt(r, nach) / 12, summeOffen(r, nach) / 36, verdeckt(r, vor) / 12, summeOffen(r, vor) / 36, ...ablage]), 0);
+  }
+  function alleZuegeVoll(g, r) {
+    const zuege = [], beimZiehen = r.phase === 'ziehen', karte = beimZiehen ? oben(r) : r.gezogen, unb = unbekannte(r);
+    const p = r.dran, rest = unb.reduce((a, b) => a + b, 0);
+    for (let s = 0; s < SLOTS; s++) if (kannTauschen(r, s))
+      zuege.push({ art: beimZiehen ? 'ablage' : 'legen', slot: s,
+                   score: scoreVoll(g, r, s, karte, r.sicht[p][s] === OFFEN ? r.werte[p][s] : null, unb) });
+    if (beimZiehen) zuege.push({ art: 'ziehen', slot: -1, score: scoreVoll(g, r, -1, null, null, unb) });
+    else for (let s = 0; s < SLOTS; s++) if (kannAufdecken(r, s))         // Mittelwert über alle möglichen Karten
+      zuege.push({ art: 'abwerfen', slot: s,
+                   score: unb.reduce((y, n, k) => y + (n ? n * scoreVoll(g, r, s, k - 2, karte, unb) : 0), 0) / rest });
+    return zuege;
+  }
+
   // Alle erlaubten Züge des Spielers am Zug mit ihrem Netzscore:
   // {art: 'ablage'|'ziehen'|'legen'|'abwerfen', slot, score}
   function alleZuege(genom, r) {
+    if (istVoll(genom)) return alleZuegeVoll(genom, r);
     const zuege = [], legenArt = r.phase === 'ziehen' ? 'ablage' : 'legen';
     const karte = r.phase === 'ziehen' ? oben(r) : r.gezogen;
     const dazu = (art, slot, k, unbekannt) => zuege.push({ art, slot, score: netzscore(genom, eingaben(r, slot, k, unbekannt)) });

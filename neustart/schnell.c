@@ -1,5 +1,6 @@
-// Dreiertisch in C, nur für Spaltennetze (spalten_net.py) und den Regelbot (bots.py).
-// Gleiche Regeln wie tisch_engine.py, gleiche Netzscores wie ColumnNet. Aufruf über schnell.py.
+// Dreiertisch in C, für Spaltennetze (spalten_net.py), volle Netze (voll_net.py) und den Regelbot (bots.py).
+// Gleiche Regeln wie tisch_engine.py, Netzscores wie ColumnNet, volle Netze wie handy/spiel.js.
+// Aufruf über schnell.py.
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -7,17 +8,19 @@
 #ifndef H
 #define H 32                            // Neuronen, schnell.py übersetzt mit -DH=...
 #endif
-enum { IN = 29, GENOM = (IN + 2) * H, ZU = 15, WEG = 16, AUF = 17, ARTEN = 18, MENGEN = 1140 };
+enum { ALT = 29, IN = 58, NEU = IN - ALT, GENOM = (IN + 2) * H, ZU = 15, WEG = 16, AUF = 17, ARTEN = 18, MENGEN = 1140 };
 static const float TIE = 1e-3f;
 
 typedef struct {
     float spalte[MENGEN][H];            // Beitrag einer Spalte aus drei Kartenarten samt Paar
     float bias[H], w2[H], tisch[5][H], vor[3][H];
-    int nutzt_vor;
+    int nutzt_vor, voll;
+    float mehr[NEU][H];                 // Gewichte der Eingaben 29 bis 57, nur volle Netze
 } Netz;
 
 static int menge[ARTEN][ARTEN][ARTEN];          // drei Kartenarten, Reihenfolge egal -> Nummer
 static int karten[MENGEN][3];                   // Nummer -> Kartenarten, aufsteigend
+static int frei_menge[MENGEN];                  // Spalte noch offen zum Sammeln, siehe voll_net.py
 static int regel[ARTEN][ARTEN][ARTEN];          // Schätzung des Regelbots in doppelten Punkten
 static int fertig = 0;
 
@@ -31,13 +34,14 @@ static void tabellen(void) {
         int r = triple ? 0 : punkte[a] + punkte[b] + punkte[c] - (paar > 2 && paar < ZU ? punkte[paar] / 2 : 0);
         int p[6][3] = {{a,b,c},{a,c,b},{b,a,c},{b,c,a},{c,a,b},{c,b,a}};
         for (int i = 0; i < 6; i++) { menge[p[i][0]][p[i][1]][p[i][2]] = n; regel[p[i][0]][p[i][1]][p[i][2]] = r; }
+        frei_menge[n] = !triple && a > 2 && c != WEG;                   // keine Karte bis 0, nicht entfernt
         karten[n][0] = a; karten[n][1] = b; karten[n][2] = c;
         n++;
     }
     fertig = 1;
 }
 
-static void netz_bauen(Netz *z, const float *g) {
+static void netz_bauen(Netz *z, const float *g, int voll) {
     float karte[ARTEN][H];
 #define W(i, h) g[(i) * H + (h)]
     for (int k = 0; k < ARTEN; k++) for (int h = 0; h < H; h++)
@@ -52,6 +56,8 @@ static void netz_bauen(Netz *z, const float *g) {
                             + (paar < ZU ? W(19, h) + W(20, h) * (paar - 2) / 12 : 0);
     }
     z->nutzt_vor = 0;
+    z->voll = voll;
+    for (int i = 0; i < NEU; i++) for (int h = 0; h < H; h++) z->mehr[i][h] = W(ALT + i, h);
     for (int h = 0; h < H; h++) {
         for (int i = 0; i < 5; i++) z->tisch[i][h] = W(21 + i, h);
         for (int i = 0; i < 3; i++) { z->vor[i][h] = W(26 + i, h); z->nutzt_vor |= W(26 + i, h) != 0; }
@@ -89,13 +95,16 @@ static void tisch_bias(const Netz *z, float *b, float unbekannt, float letzte, i
              + e * z->tisch[3][h] + v * z->tisch[4][h];
 }
 
-typedef struct { int8_t w[3][12], s[3][12]; int dran, beender, zuege[3], ablage, pos; } Tisch;
+typedef struct { int8_t w[3][12], s[3][12]; int dran, beender, zuege[3], ablage, pos, unbekannt[ZU]; } Tisch;
 
 static int verdeckt(const Tisch *t, int p) { int n = 0; for (int i = 0; i < 12; i++) n += t->s[p][i] == 0; return n; }
 static int offen(const Tisch *t, int p) { int n = 0; for (int i = 0; i < 12; i++) if (t->s[p][i] == 1) n += t->w[p][i]; return n; }
 
+static int waehle_voll(const Tisch *t, const Netz *z, int karte, int spielen);
+
 // Zug mit der höchsten Zahl. spielen = 0: 0-11 Ablage, 12 ziehen. spielen = 1: 0-11 legen, 12-23 aufdecken.
 static int waehle(const Tisch *t, const Netz *z, int karte, int spielen) {
+    if (z && z->voll) return waehle_voll(t, z, karte, spielen);
     const int p = t->dran, q1 = (p + 1) % 3, q2 = (p + 2) % 3, neu = karte + 2;
     int art[12], spalte[4], zu = 0;
     for (int i = 0; i < 12; i++) {
@@ -161,6 +170,178 @@ static int waehle(const Tisch *t, const Netz *z, int karte, int spielen) {
     return -1;
 }
 
+// Was ein volles Netz vor dem Zug über den Tisch weiß, für alle Züge gleich.
+typedef struct {
+    const Netz *z;
+    float base[H], je_karte[3][ZU];     // wie oft liegt die Karte beim Vorspieler, ist unbekannt (÷ 5), beim Nachspieler
+    float beitrag[3][ZU][H];            // daraus der Beitrag einer Karte als höchste, zweithöchste, niedrigste
+    int da[3][ZU];                      // schon berechnet?
+} Lage;
+
+static const float NULLEN[H];
+
+static const float *beitrag(Lage *l, int platz, int k) {
+    float *x = l->beitrag[platz][k];
+    if (!l->da[platz][k]) {
+        const float a = l->je_karte[0][k], b = l->je_karte[1][k], c = l->je_karte[2][k];
+        const float *u = l->z->vor[platz], *v = l->z->mehr[15 + platz], *w = l->z->mehr[18 + platz];
+        for (int h = 0; h < H; h++) x[h] = a * u[h] + b * v[h] + c * w[h];
+        l->da[platz][k] = 1;
+    }
+    return x;
+}
+
+// Beitrag einer Spalte, der nicht vom Zug abhängt.
+static void spalte_voll(Lage *l, int nr, float *x) {
+    const int *k = karten[nr];
+    const float *s = l->z->spalte[nr], *n[3] = {NULLEN, NULLEN, NULLEN};
+    int platz = 0;
+    if (!(k[0] == k[1] && k[1] == k[2]))
+        for (int i = 2; i >= 0; i--) if (k[i] < ZU) { n[platz] = beitrag(l, platz, k[i]); platz++; }
+    const float *n0 = n[0], *n1 = n[1], *n2 = n[2];
+    for (int h = 0; h < H; h++) x[h] = s[h] + n0[h] + n1[h] + n2[h];
+}
+
+// Wert einer Spalte. frei: wie viele andere Spalten noch offen zum Sammeln sind.
+static inline float wert_voll(const Netz *z, const float *x, const float *bias, int frei) {
+    const float *f = z->mehr[21], anteil = frei / 3.0f;
+    float y = 0;
+    for (int h = 0; h < H; h++) { float a = x[h] + bias[h] + anteil * f[h]; y += (a > 0 ? a : 0) * z->w2[h]; }
+    return y;
+}
+
+// Netzscore: alle vier Spalten auf einmal, Spalte c ist durch x mit der Nummer nr ersetzt.
+static inline float board_voll(const Netz *z, float jetzt[4][H], const int *spalte, int c, const float *x, int nr, const float *bias) {
+    const float *s[4] = {jetzt[0], jetzt[1], jetzt[2], jetzt[3]}, *f = z->mehr[21];
+    int m[4], alle = 0;
+    s[c] = x;
+    for (int i = 0; i < 4; i++) alle += m[i] = frei_menge[i == c ? nr : spalte[i]];
+    const float *s0 = s[0], *s1 = s[1], *s2 = s[2], *s3 = s[3];
+    const float f0 = (alle - m[0]) / 3.0f, f1 = (alle - m[1]) / 3.0f, f2 = (alle - m[2]) / 3.0f, f3 = (alle - m[3]) / 3.0f;
+    float y = 0;
+    for (int h = 0; h < H; h++) {
+        const float a = s0[h] + bias[h] + f0 * f[h], b = s1[h] + bias[h] + f1 * f[h];
+        const float d = s2[h] + bias[h] + f2 * f[h], e = s3[h] + bias[h] + f3 * f[h];
+        y += ((a > 0 ? a : 0) + (b > 0 ? b : 0) + (d > 0 ? d : 0) + (e > 0 ? e : 0)) * z->w2[h];
+    }
+    return y;
+}
+
+// Zahlen zum Zug: Ziehen vom Stapel, Rückstand, Beenden samt Vorsprung, abgelegte Karte (ZU: unbekannt, -1: keine).
+static void zug_bias(const Lage *l, float *b, int zieht, int rueck, int endet, int vorsprung, int ab, const int *dreier_bei) {
+    const Netz *z = l->z;
+    const float r = rueck > 0 ? rueck / 12.0f : 0, e = endet, v = endet ? vorsprung / 36.0f : 0;
+    const float d = ab >= 0 && ab < ZU ? dreier_bei[ab] : 0, w = ab >= 0 && ab < ZU ? (ab - 2) / 12.0f : 0, u = ab == ZU;
+    for (int h = 0; h < H; h++)
+        b[h] = l->base[h] + zieht * z->tisch[0][h] + r * z->tisch[2][h] + e * z->tisch[3][h] + v * z->tisch[4][h]
+             + d * z->mehr[26][h] + w * z->mehr[27][h] + u * z->mehr[28][h];
+}
+
+// Wie `waehle`, aber für volle Netze. Aufdecken ist der Mittelwert über alle Karten, die noch kommen können.
+static int waehle_voll(const Tisch *t, const Netz *z, int karte, int spielen) {
+    const int p = t->dran, q1 = (p + 1) % 3, q2 = (p + 2) % 3, neu = karte + 2, letzte = t->beender >= 0;
+    int art[12], spalte[4], zu = 0, dort[2][ZU] = {{0}}, dreier_bei[ZU] = {0}, rest = 0, frei = 0;
+    for (int i = 0; i < 12; i++) {
+        art[i] = t->s[p][i] == 1 ? t->w[p][i] + 2 : t->s[p][i] == 0 ? ZU : WEG;
+        zu += art[i] == ZU;
+        if (t->s[q1][i] == 1) dort[0][t->w[q1][i] + 2]++;
+        if (t->s[q2][i] == 1) dort[1][t->w[q2][i] + 2]++;
+    }
+    if (q1 != t->beender) for (int c = 0; c < 4; c++) for (int i = 0; i < 3; i++) {
+        const int a = c + 4 * i, b = c + 4 * ((i + 1) % 3);
+        if (t->s[q1][a] == 1 && t->s[q1][b] == 1 && t->w[q1][a] == t->w[q1][b]) dreier_bei[t->w[q1][a] + 2] = 1;
+    }
+    for (int k = 0; k < ZU; k++) rest += t->unbekannt[k];
+    for (int c = 0; c < 4; c++) { spalte[c] = menge[art[c]][art[c + 4]][art[c + 8]]; frei += frei_menge[spalte[c]]; }
+    const int v1 = verdeckt(t, q1), v2 = verdeckt(t, q2), o1 = offen(t, q1), o2 = offen(t, q2), eigen = offen(t, p);
+    const int schnell = v1 < v2 ? v1 : v2, r1 = o1 + 5 * v1, r2 = o2 + 5 * v2, rivale = r1 < r2 ? r1 : r2;
+    const int endet = zu == 1 && !letzte;
+
+    Lage l;
+    l.z = z;
+    memset(l.da, 0, sizeof l.da);
+    for (int k = 0; k < ZU; k++) {
+        l.je_karte[0][k] = dort[1][k];
+        l.je_karte[1][k] = t->unbekannt[k] / 5.0f;
+        l.je_karte[2][k] = dort[0][k];
+    }
+    float a[20];                                                        // Eingaben 29-43 und 51-54, letzte Runde
+    const float *g[20];
+    for (int k = 0; k < ZU; k++) {
+        a[k] = rest ? 10 * ((float)t->unbekannt[k] / rest - (k == 0 ? 5 : k == 2 ? 15 : 10) / 150.0f) : 0;
+        g[k] = z->mehr[k];
+    }
+    a[15] = v1 / 12.0f; a[16] = o1 / 36.0f; a[17] = v2 / 12.0f; a[18] = o2 / 36.0f; a[19] = letzte;
+    for (int i = 0; i < 4; i++) g[15 + i] = z->mehr[22 + i];
+    g[19] = z->tisch[1];
+    for (int h = 0; h < H; h++) l.base[h] = z->bias[h];
+    for (int i = 0; i < 20; i += 5) {                                   // je fünf auf einmal, das ist schneller
+        const float *g0 = g[i], *g1 = g[i + 1], *g2 = g[i + 2], *g3 = g[i + 3], *g4 = g[i + 4];
+        const float a0 = a[i], a1 = a[i + 1], a2 = a[i + 2], a3 = a[i + 3], a4 = a[i + 4];
+        for (int h = 0; h < H; h++) l.base[h] += a0 * g0[h] + a1 * g1[h] + a2 * g2[h] + a3 * g3[h] + a4 * g4[h];
+    }
+
+    float score[24], hoch = -1e30f, b[H];
+    int da[24] = {0};
+    float jetzt[4][H], x_neu[H];
+    for (int c = 0; c < 4; c++) spalte_voll(&l, spalte[c], jetzt[c]);
+    for (int s = 0; s < 12; s++) {                                      // karte auf Slot s
+        if (art[s] == WEG) continue;
+        const int c = s & 3, a1 = art[(s + 4) % 12], a2 = art[(s + 8) % 12], deckt = art[s] == ZU, voll = a1 == neu && a2 == neu;
+        int gleich = -1;
+        for (int x = c; x < s; x += 4) if (art[x] == art[s]) gleich = x;
+        da[s] = 1;
+        if (gleich >= 0) { score[s] = score[gleich]; continue; }
+        const int own = eigen + karte - (deckt ? 0 : art[s] - 2) - (voll ? 3 * karte : 0);
+        zug_bias(&l, b, 0, zu - deckt - schnell, deckt && endet, rivale - own, voll ? neu : art[s], dreier_bei);
+        const int nr = menge[neu][a1][a2];
+        spalte_voll(&l, nr, x_neu);
+        score[s] = board_voll(z, jetzt, spalte, c, x_neu, nr, b);
+    }
+    if (!spielen) {
+        zug_bias(&l, b, 1, zu - schnell, 0, 0, -1, dreier_bei);
+        score[12] = board_voll(z, jetzt, spalte, 0, jetzt[0], spalte[0], b);
+        da[12] = 1;
+    } else {
+        float rest_wert[4][4];                                          // Spalten, die sich nicht ändern
+        int fertig_wert[4][4] = {{0}};
+        float fest[H];
+        zug_bias(&l, fest, 0, zu - 1 - schnell, 0, 0, neu, dreier_bei);
+        for (int s = 0; s < 12; s++) {                                  // Slot s aufdecken, karte abwerfen
+            if (art[s] != ZU) continue;
+            const int c = s & 3, a1 = art[(s + 4) % 12], a2 = art[(s + 8) % 12];
+            int gleich = -1;
+            for (int x = c; x < s; x += 4) if (art[x] == ZU) gleich = x;
+            da[s + 12] = 1;
+            if (gleich >= 0) { score[s + 12] = score[gleich + 12]; continue; }
+            float summe = 0;
+            for (int k = 0; k < ZU; k++) {
+                if (!t->unbekannt[k]) continue;
+                const int voll = a1 == k && a2 == k, nr = menge[k][a1][a2];
+                float y;
+                spalte_voll(&l, nr, x_neu);
+                if (voll || endet) {
+                    zug_bias(&l, b, 0, zu - 1 - schnell, endet, rivale - eigen - (voll ? -2 : 1) * (k - 2), voll ? k : neu, dreier_bei);
+                    y = board_voll(z, jetzt, spalte, c, x_neu, nr, b);
+                } else {
+                    const int alle = frei - frei_menge[spalte[c]] + frei_menge[nr];
+                    y = wert_voll(z, x_neu, fest, alle - frei_menge[nr]);
+                    for (int x = 0; x < 4; x++) if (x != c) {
+                        const int f = alle - frei_menge[spalte[x]];
+                        if (!fertig_wert[x][f]) { fertig_wert[x][f] = 1; rest_wert[x][f] = wert_voll(z, jetzt[x], fest, f); }
+                        y += rest_wert[x][f];
+                    }
+                }
+                summe += t->unbekannt[k] * y;
+            }
+            score[s + 12] = summe / rest;
+        }
+    }
+    for (int i = 0; i < 24; i++) if (da[i] && score[i] > hoch) hoch = score[i];
+    for (int i = 0; i < 24; i++) if (da[i] && score[i] >= hoch - TIE) return i;
+    return -1;
+}
+
 static int dreier(Tisch *t, int p) {                                    // Wert der entfernten Spalte oder -99
     int wert = -99;
     for (int c = 0; c < 4; c++)
@@ -172,14 +353,15 @@ static int dreier(Tisch *t, int p) {                                    // Wert 
     return wert;
 }
 
-// genome (b, GENOM), seats (g, 3) mit -1 für den Regelbot, decks (g, 150), offen_start (g, 3, 2)
+// genome (b, GENOM), voll (b): 1 für volle Netze, alte haben ab Eingabe 29 Nullen,
+// seats (g, 3) mit -1 für den Regelbot, decks (g, 150), offen_start (g, 3, 2)
 // Ergebnis: score, raw, turns (g, 3) und finisher (g). Rückgabe 0 oder -1 ohne Speicher.
-int spielen(int b, const float *genome, int g, const int32_t *seats, const int8_t *decks, const int8_t *offen_start,
+int spielen(int b, const float *genome, const int32_t *voll, int g, const int32_t *seats, const int8_t *decks, const int8_t *offen_start,
             int32_t *score, int32_t *raw, int32_t *turns, int32_t *finisher) {
     tabellen();
     Netz *netze = b ? aligned_alloc(64, (sizeof(Netz) + 63) / 64 * 64 * (size_t)b) : NULL;
     if (b && !netze) return -1;
-    for (int i = 0; i < b; i++) netz_bauen(&netze[i], genome + (size_t)i * GENOM);
+    for (int i = 0; i < b; i++) netz_bauen(&netze[i], genome + (size_t)i * GENOM, voll[i]);
     for (int n = 0; n < g; n++) {
         const int8_t *deck = decks + (size_t)n * 150;
         Tisch t;
@@ -188,12 +370,16 @@ int spielen(int b, const float *genome, int g, const int32_t *seats, const int8_
             for (int i = 0; i < 12; i++) t.w[p][i] = deck[12 * p + i];
             for (int i = 0; i < 2; i++) t.s[p][offen_start[6 * n + 2 * p + i]] = 1;
         }
+        for (int k = 0; k < ZU; k++) t.unbekannt[k] = k == 0 ? 5 : k == 2 ? 15 : 10;
+        for (int p = 0; p < 3; p++) for (int i = 0; i < 12; i++) if (t.s[p][i]) t.unbekannt[t.w[p][i] + 2]--;
+        t.unbekannt[deck[36] + 2]--;
         t.ablage = deck[36]; t.pos = 37; t.beender = -1;
         for (;;) {
             const int p = t.dran, sitz = seats[3 * n + p];
             const Netz *z = sitz < 0 ? NULL : &netze[sitz];
             int zug = waehle(&t, z, t.ablage, 0), karte = t.ablage;
-            if (zug == 12) { karte = deck[t.pos++]; zug = waehle(&t, z, karte, 1); }
+            if (zug == 12) { karte = deck[t.pos++]; t.unbekannt[karte + 2]--; zug = waehle(&t, z, karte, 1); }
+            if (t.s[p][zug % 12] == 0) t.unbekannt[t.w[p][zug % 12] + 2]--;             // jetzt sieht sie jeder
             if (zug < 12) { t.ablage = t.w[p][zug]; t.w[p][zug] = karte; t.s[p][zug] = 1; }
             else { t.ablage = karte; t.s[p][zug - 12] = 1; }
             int weg = dreier(&t, p);

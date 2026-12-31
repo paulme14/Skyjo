@@ -13,6 +13,7 @@ from net import FastNet, add_pressure, backlog, best_legal, outlook
 from spalten_net import (NEURONS, OLD_GENOME, ColumnNet, add_before, before_inputs,
                          first_best)
 from tisch_engine import NOBODY, PLAYERS, TableGames, TableRounds, make_table_rounds
+from voll_net import NEURONS_ALL, VOLL
 
 STALEMATE_PENALTY = 20
 RULE_BOT = -1           # steht in `seats` oder `opponents` für den Regelbot statt eines Netzes
@@ -24,11 +25,12 @@ TABLE_TEST_ROUNDS = make_table_rounds(1000, np.random.default_rng(20_261_230))
 
 
 def load_table_bot(path):
-    """Lädt ein Spaltennetz (992,) oder (1984,) oder ein Genom (2945,), ältere Bots mit 0 aufgefüllt."""
+    """Lädt ein Spaltennetz (992,) oder (1984,), ein volles Netz (voll_net.py) oder ein Genom (2945,),
+    ältere Bots mit 0 aufgefüllt."""
     genome = np.load(path)["genome"]
     if len(genome) == OLD_GENOME:
         return add_before(genome)
-    return genome if len(genome) in NEURONS else add_pressure(genome[None])[0]
+    return genome if len(genome) in NEURONS_ALL else add_pressure(genome[None])[0]
 
 
 def as_groups(genomes):
@@ -63,6 +65,8 @@ def play_table(genomes, seats, rounds):
     seats = np.asarray(seats)
     nets, first = [], 0                 # (erste Nummer, letzte + 1, Netz, Auswahl des Zuges)
     for group in as_groups(genomes):
+        if group.shape[1] in VOLL:
+            raise ValueError("Volle Netze spielen nur mit schnell.play_table.")
         kind, choose = (ColumnNet, first_best) if group.shape[1] in NEURONS else (FastNet, best_legal)
         nets.append((first, first + len(group), kind(group), choose))
         first += len(group)
