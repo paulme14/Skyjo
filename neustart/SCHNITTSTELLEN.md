@@ -133,3 +133,7 @@ Alle vier Spalten nutzen dieselben Gewichte. Netzscore = Summe über die Spalten
 ## Schneller Weg in C (Stufe 8)
 - `schnell.py`: `play_table(genomes, seats, rounds)` wie in `tisch_fitness.py`, nur Spaltennetze (B, 992 oder 1984, alle gleich groß, sonst `grow`) und `RULE_BOT`. Übersetzt `schnell.c` beim ersten Aufruf. Ändern sich die Regeln oder das Spaltennetz, muss `schnell.c` mitgeändert werden, `test_schnell.py` merkt es.
 - `schnell_training.py`: `train(generations, seed, out, start, rounds, population, rule_bots, sigma_start, before, neurons, sigma_end, growth)`. Setzt einen abgebrochenen Lauf aus der Datei `.stand` fort. `before=False` lässt die Gewichte zum Vorspieler bei 0.
+
+## Volles Netz: 58 Eingaben je Spalte
+
+Reihenfolge und Skalierung stehen in `voll_net.py`. Genome haben 1920 oder 3840 Gewichte. `schnell.play_table` nimmt sie an, auch gemischt mit Spaltennetzen gleicher Neuronenzahl, `tisch_fitness.play_table` lehnt sie ab.

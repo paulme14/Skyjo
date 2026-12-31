@@ -99,7 +99,7 @@ details p{margin:0 0 12px}
     <summary>Regeln und Bot</summary>
     <p>Ziel: möglichst wenige Punkte. In deinem Zug nimmst du die oberste Ablagekarte und tauschst sie gegen eine eigene Karte, oder du ziehst vom Stapel. Die gezogene Karte tauschst du ein, oder du wirfst sie ab und deckst dafür eine verdeckte Karte auf.</p>
     <p>Drei gleiche offene Karten in einer Spalte verschwinden. Wer zuerst alles offen hat, beendet die Runde, die anderen haben noch je einen Zug. Hat der Beender nicht allein die wenigsten Punkte, zählen seine Pluspunkte doppelt. Ab 100 Punkten endet die Partie.</p>
-    <p>Ida und Otto spielen beide mit dem trainierten Netz. Es sieht seine eigenen offenen Karten, wie viele Karten bei den anderen noch verdeckt sind und, wenn es die Runde beenden könnte, wie weit es ungefähr vorne liegt. „Tipp“ zeigt dir, was der Bot an deiner Stelle tun würde.</p>
+    <p>Ida und Otto spielen beide mit dem trainierten Netz. Es sieht seine eigenen offenen Karten, die offenen Karten und den Stand der beiden anderen, welche Karten noch unbekannt sind und welche Karte es ablegt. Verdeckte Karten sieht es nie. „Tipp“ zeigt dir, was der Bot an deiner Stelle tun würde.</p>
     <p>Jede beendete Runde wird mit allen Zügen gespeichert, auch mit deinen Notizen. Claude kann sie lesen und auswerten.</p>
   </details>
 </main>
@@ -218,7 +218,7 @@ function zeigeTipp() {
 }
 
 // --- Zeichnen ---------------------------------------------------------------
-$('botname').textContent = `Bot: ${BOTNAME.replace('tisch_bot_', '').replace(/^./, c => c.toUpperCase())}, ${BOTSTAND}`;
+$('botname').textContent = `Bot: ${BOTNAME.replace('tisch_bot_', '').replace('gross', 'groß').replace(/^./, c => c.toUpperCase())}, ${BOTSTAND}`;
 const blick = () => (schau ? schau.r : P.r);
 function brett(p, klickbar) {
   const r = blick();

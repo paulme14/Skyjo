@@ -288,3 +288,28 @@ Gemeinsam: `schnell_training.py --generations 900 --runden 1000 --wachstum 4 --o
 Unsicherheit: Runden +- 0,2 Prozentpunkte, Abstand +- 0,05.
 
 **Ergebnis:** Der größte Teil des Fortschritts kommt vom längeren und genaueren Training, denn auch D mit 32 Neuronen schafft ihn. Das größere Netz bringt nur wenig dazu (etwa 0,1 Punkte). Gewählt wurde C nach den Validierungsrunden, fast gleichauf mit D. In den letzten 200 Generationen stieg keine Kurve mehr nennenswert.
+
+## Stufe 10: volles Netz (31.12.2026)
+
+Pauls Wunsch: Das Netz soll alle verfügbaren Informationen sehen. Bester Bot: `bots_trainiert/tisch_bot_grossmeister.npz`, 64 Neuronen, 3840 Gewichte, in der App als "Großmeister".
+
+**58 statt 29 Eingaben je Spalte**, genaue Liste in `voll_net.py`: Anteile der unbekannten Karten, wie oft die eigenen Karten noch unbekannt sind und beim Nachspieler liegen, freie andere Spalten, Stand beider Gegner, die abgelegte Karte. Bewusst nicht dabei: Zugnummer, Partiestand bis 100.
+
+**Aufdecken wird ausgerechnet:** Mittelwert der Netzscores über alle 15 möglichen Karten, gewichtet mit den unbekannten Karten. Die alte Eingabe "wird gerade aufgedeckt" entfällt.
+
+**Code:** Volle Netze rechnen in `schnell.c` und `handy/spiel.js`, nicht in NumPy. `handy/test_handy.py` vergleicht beide.
+
+**Training:** `schnell_training.py --voll --start bots_trainiert/tisch_bot_meister.npz --seed 21 --neuronen 64 --generations 600 --wachstum 3 --sigma 0.04 --sigma-ende 0.15 --kerne 4`, gut vier Stunden auf vier Kernen. Drei weitere Läufe (größere Mutationen, von null, alte Eingaben zum Vergleich) wurden nach 20 bis 120 Generationen angehalten, damit dieser alle Kerne bekam. Der Vergleichslauf mit alten Eingaben war bis dahin nicht besser geworden als sein Start.
+
+| 300.000 frische Runden | Runden gewonnen | Partien bis 100 (nachgestellt) | Punktabstand |
+|---|---|---|---|
+| Meister gegen 2 Meister | 33,3 % | 33,3 % | -0,02 |
+| Großmeister gegen 2 Meister | 33,4 % | 32,9 % | 0,26 |
+| Meister gegen 2 Großmeister | 31,8 % | 29,2 % | -0,61 |
+| Großmeister gegen 2 Regelbots | 54,0 % | 78,9 % | 10,90 |
+
+Unsicherheit: Runden +- 0,2 Prozentpunkte, Abstand +- 0,05.
+
+**Ergebnis:** Allein zwischen zwei Meistern gewinnt der Großmeister nicht öfter, er macht vor allem den anderen das Leben schwerer. Zwei Großmeister am Tisch drücken den Meister deutlich unter ein Drittel. Bekannte dritte Karten für den Dreier des Nachspielers legt er nur noch 0,28-mal pro Runde und Tisch ab (Meister 1,36). In Pauls Beispiel (-2 zur -1 legen) wählt er jetzt Pauls Zug.
+
+Messdaten: `/mnt/project-files/neustart/messung_voll/`.
