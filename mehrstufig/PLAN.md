@@ -21,3 +21,20 @@ Pauls Auftrag (31.12.2026): 8 Ausgaben pro Spalte, danach ein weiteres Netz mit 
 | `messung/` | gemessene Größen für den Start, später Ergebnisse |
 
 Der Ordner braucht nichts aus `neustart/`.
+
+## Ergebnis des ersten Trainings (1.1.2027): kaum besser
+
+`training.py --seed 31 --kerne 4`: 400 Generationen in sechs Stunden. Auf den Validierungsrunden stieg die Fitness von 105,83 auf etwa 105,9, seit Generation 180 nicht weiter.
+
+Je 300.000 frische Runden, Abstand in Punkten pro Runde (+- 0,05), Partien bis 100 nachgestellt:
+
+| | Runden gewonnen | Partien gewonnen | Abstand |
+|---|---|---|---|
+| Großmeister gegen 2 Großmeister | 33,2 % | 33,5 % | 0,00 |
+| Mehrstufig (Ende) gegen 2 Großmeister | 33,4 % | 34,0 % | 0,10 |
+| Großmeister gegen 2 Mehrstufige (Ende) | 32,9 % | 32,5 % | -0,13 |
+| Mehrstufig (Generation 180, beste Validierung) gegen 2 Großmeister | 33,3 % | 33,7 % | 0,05 |
+| Mehrstufig gegen 2 Regelbots | 54,0 % | 78,7 % | 10,94 |
+| Großmeister gegen 2 Regelbots | 54,0 % | 78,5 % | 10,87 |
+
+Der Stand am Ende (`bots/mehrstufig_1.npz`) ist etwa 0,1 Punkte besser. Das ist knapp messbar, im Spiel aber nicht zu merken, zumal er erst nach dieser Messung dem Stand aus Generation 180 vorgezogen wurde. Ob die zweite Stufe oder nur das weitere Training dahintersteckt, ist offen (Vergleich wäre `--ohne-stufe2`). In der App bleibt der Großmeister.

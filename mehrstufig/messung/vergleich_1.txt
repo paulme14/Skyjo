@@ -1,0 +1,9 @@
+tisch_bot_grossmeister gegen 2x tisch_bot_grossmeister: Runden 33.24 ±0.17 %, Partien 33.5 %, Punkte 13.45, Gegner 13.45, Abstand -0.001 ±0.050
+/tmp/N3/M.npz gegen 2x tisch_bot_grossmeister: Runden 33.30 ±0.17 %, Partien 33.7 %, Punkte 13.31, Gegner 13.36, Abstand 0.046 ±0.050
+tisch_bot_grossmeister gegen 2x /tmp/N3/M.npz: Runden 33.23 ±0.17 %, Partien 32.9 %, Punkte 13.29, Gegner 13.25, Abstand -0.041 ±0.050
+/tmp/N3/OhneKorrektur.npz gegen 2x tisch_bot_grossmeister: Runden 33.56 ±0.17 %, Partien 33.9 %, Punkte 13.53, Gegner 13.54, Abstand 0.007 ±0.050
+/tmp/N3/Ende.npz gegen 2x tisch_bot_grossmeister: Runden 33.43 ±0.17 %, Partien 34.0 %, Punkte 13.29, Gegner 13.38, Abstand 0.097 ±0.050
+tisch_bot_grossmeister gegen 2x /tmp/N3/Ende.npz: Runden 32.91 ±0.17 %, Partien 32.5 %, Punkte 13.36, Gegner 13.23, Abstand -0.130 ±0.050
+/tmp/N3/M.npz gegen 2x regel: Runden 53.92 ±0.18 %, Partien 78.4 %, Punkte 13.82, Gegner 24.71, Abstand 10.886 ±0.055
+tisch_bot_grossmeister gegen 2x regel: Runden 53.98 ±0.18 %, Partien 78.5 %, Punkte 13.86, Gegner 24.73, Abstand 10.870 ±0.055
+/tmp/N3/Ende.npz gegen 2x regel: Runden 53.99 ±0.18 %, Partien 78.7 %, Punkte 13.81, Gegner 24.75, Abstand 10.942 ±0.055
