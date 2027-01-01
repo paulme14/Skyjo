@@ -1,0 +1,3 @@
+vergleich3 gegen 2x tisch_bot_grossmeister: Runden 37.42 ±0.18 %, Partien 41.5 %, Punkte 13.17, Gegner 14.42, Abstand 1.256 ±0.050
+vergleich3 gegen 2x tisch_bot_weltmeister: Runden 33.42 ±0.17 %, Partien 33.3 %, Punkte 14.45, Gegner 14.46, Abstand 0.009 ±0.051
+tisch_bot_weltmeister gegen 2x vergleich3: Runden 32.94 ±0.17 %, Partien 33.1 %, Punkte 14.68, Gegner 14.66, Abstand -0.021 ±0.051

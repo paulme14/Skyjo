@@ -57,3 +57,5 @@ Achtung: Zwei Trainings gleichzeitig bremsen sich stark aus.
 **Eröffnung** (`eroeffnung.py 100000`, `messung/eroeffnung.txt`): Die zweite Startkarte gehört immer in eine andere Spalte, egal was die erste war. Vorteil im Schnitt 0,57 ± 0,03 Punkte Abstand und 1,7 Prozentpunkte Rundensiege, bei -2 rund 1,1, ab 5 noch 0,3 bis 0,4. Danach spielen alle wie der Weltmeister.
 
 **Faustregeln für Menschen** (`faustregeln.py 150000`, `messung/faustregeln.txt`, Code `faustregel` in `spiel.c`): aus 77.000 Stellungen des Weltmeisters abgeleitet, Grenzen gegen ihn abgestimmt, auf neuen Runden gemessen. Gegen zwei Weltmeister -3,03 ± 0,07 Punkte und 24,9 % der Runden, der alte Regelbot -12,4. Am meisten bringt es, mit einer verdeckten Karte zu warten.
+
+**Weiter trainiert ohne Gewinn** (1.1.2027, `messung/vergleich3.log`, `vergleich3_end.txt`): zwei weitere Durchläufe Zugvergleiche, 30 Minuten Sammeln. Gegen zwei Weltmeister +0,01 ± 0,05, umgekehrt -0,02. Mit diesem Netz und dieser Methode ist Schluss. Nächster Hebel: größeres Netz (z. B. 128 Neuronen) oder mehr Vergleiche auf einmal.
