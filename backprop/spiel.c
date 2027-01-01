@@ -840,3 +840,17 @@ int auspacken(const Vergleich *v, const int64_t *welche, int anzahl, int platz, 
     *zuege = m;
     return zeile;
 }
+
+// Spielt in einer Stellung jeden der `anzahl` Züge n-mal mit gleichen Karten zu Ende. d (n, anzahl): Punktabstände.
+int bewerten(const float *genom, int art, const Tisch *t, int karte, int spielen, const int32_t *zuege, int anzahl, int n,
+             uint64_t startwert, float *d) {
+    tabellen();
+    Netz *z = aligned_alloc(64, (sizeof(Netz) + 63) / 64 * 64);
+    if (!z) return -1;
+    netz_bauen(z, genom, art);
+    uint64_t x = startwert * 2 + 1;
+    for (int i = 0; i < 20; i++) zufall(&x);
+    proben(t, z, karte, spielen, zuege, anzahl, n, &x, d);
+    free(z);
+    return 0;
+}

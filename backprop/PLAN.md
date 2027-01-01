@@ -51,3 +51,5 @@ Genaue Aufrufe und Verläufe stehen in `messung/*.log`. `vergleich2` wurde nach 
 
 **PyTorch einrichten:** `python -m venv /opt/lernen && /opt/lernen/bin/pip install numpy torch`. Nur `lernen.py`, `zugvergleich.py` und `tests/test_bruecke.py` brauchen es.
 Achtung: Zwei Trainings gleichzeitig bremsen sich stark aus.
+
+**App-Runden prüfen:** `python backprop/runden_pruefen.py RUNDEN.json 3000` spielt jeden Zug in C zu Ende und zählt den Punktabstand (zwei Runden in zwei Minuten).
