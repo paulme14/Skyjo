@@ -1,0 +1,4 @@
+2000 Runden, 0.72 andere Züge pro Runde
+mit Proben  Abstand   1.29 ± 0.60, Punkte 13.33, am wenigsten Punkte 37.5%
+ohne        Abstand   0.00 ± 0.60, Punkte 13.67, am wenigsten Punkte 33.8%
+Gewinn auf denselben Runden 1.29 ± 0.35
