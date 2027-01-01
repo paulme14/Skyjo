@@ -41,6 +41,10 @@ def pruefe(netz, x, y, runde):
     return 1 - ((y - p)**2).mean() / y.var(), np.array(schief)
 
 
+def speichere(netz, name):
+    np.savez(BOTS / f"{name}.npz", genome=netz.genom(), nullpunkt=netz.nullpunkt.detach().numpy())
+
+
 def main():
     a = argparse.ArgumentParser()
     a.add_argument("--name", required=True)
@@ -59,7 +63,7 @@ def main():
     if a.start:
         netz.lade_genom(lade(a.start))
         with np.load(BOTS / f"{a.start}.npz") as f:
-            netz.nullpunkt.data.fill_(float(f["nullpunkt"]) if "nullpunkt" in f else 0)
+            netz.nullpunkt.data.fill_(float(f["nullpunkt"].sum()) if "nullpunkt" in f else 0)
     optimierer = torch.optim.Adam(netz.parameters(), lr=a.lernrate)
 
     def spieler():
@@ -76,6 +80,7 @@ def main():
             m, f = abstand(netz.genom(), [lehrer, lehrer], 40_000, 5)
             print(f"{(time.time() - beginn) / 60:5.1f} min  Block {block:4d}  erklärt {100 * erklaert:5.1f} %  "
                   f"Fehler je Zehntel {' '.join('%+.1f' % s for s in schief)}  gegen 2 Großmeister {m:+.2f} ± {f:.2f}", flush=True)
+            speichere(netz, a.name)
             if a.selbst and block and block % 100 == 0:
                 gegner = gegner[:2] + gegner[2:][-3:] + [netz.genom()]   # ältere eigene Stände als Gegner
         reihenfolge = torch.randperm(len(x))
@@ -87,7 +92,7 @@ def main():
             fehler.backward()                           # 3. Richtung für jedes Gewicht
             optimierer.step()                           # 4. kleiner Schritt
         block += 1
-    np.savez(BOTS / f"{a.name}.npz", genome=netz.genom(), nullpunkt=netz.nullpunkt.detach().numpy())
+    speichere(netz, a.name)
     m, f = abstand(netz.genom(), [lehrer, lehrer], 100_000, 77)
     r, g = abstand(lehrer, [netz.genom()] * 2, 100_000, 78)
     print(f"Fertig: {block} Blöcke. Allein gegen 2 Großmeister {m:+.2f} ± {f:.2f}, Großmeister gegen 2 davon {r:+.2f} ± {g:.2f}")
