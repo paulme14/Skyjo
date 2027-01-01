@@ -1,0 +1,17 @@
+Faustregeln gegen 2 Weltmeister                Abstand -3.03 ± 0.07   eigene Punkte +16.10   Rundensiege +24.9 %
+Alter Regelbot gegen 2 Weltmeister             Abstand -12.36 ± 0.09   eigene Punkte +26.98   Rundensiege +16.2 %
+Faustregeln gegen 2 Regelbots                  Abstand +8.22 ± 0.08   eigene Punkte +15.46   Rundensiege +47.9 %
+Weltmeister gegen 2 Faustregeln                Abstand +3.36 ± 0.07   eigene Punkte +11.77   Rundensiege +44.1 %
+Was jede Regel bringt (gegen 2 Weltmeister, dieselben Runden):
+  Paare nicht auseinanderreißen                Abstand +1.15 ± 0.04   eigene Punkte -0.67   Rundensiege +3.2 %
+  Dreier aus Karten bis 0 liegen lassen        Abstand +0.83 ± 0.03   eigene Punkte -0.68   Rundensiege +2.4 %
+  mit einer verdeckten Karte warten            Abstand +9.08 ± 0.08   eigene Punkte -11.83   Rundensiege +0.9 %
+  Paare sammeln                                Abstand +2.70 ± 0.07   eigene Punkte -1.99   Rundensiege +6.8 %
+  niedrige Karten in passende Spalten          Abstand +0.37 ± 0.06   eigene Punkte -0.20   Rundensiege +1.0 %
+  niedrige Karten auf Verdecktes               Abstand +1.66 ± 0.07   eigene Punkte -0.85   Rundensiege +4.2 %
+  aufdecken in leeren Spalten                  Abstand +0.27 ± 0.06   eigene Punkte -0.10   Rundensiege +0.7 %
+Großmeister gegen 2 Weltmeister                Abstand -1.30 ± 0.07   eigene Punkte +14.99   Rundensiege +29.5 %
+Faustregeln gegen 2 Großmeister                Abstand -2.04 ± 0.07   eigene Punkte +14.87   Rundensiege +27.7 %
+Ersparnis hoch 3 +0.01 ± 0.02
+Ersparnis niedrig 5 +0.01 ± 0.02
+Vorsprung 13 -0.02 ± 0.01

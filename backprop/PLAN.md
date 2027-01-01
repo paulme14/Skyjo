@@ -55,3 +55,5 @@ Achtung: Zwei Trainings gleichzeitig bremsen sich stark aus.
 **App-Runden prüfen:** `python backprop/runden_pruefen.py RUNDEN.json 3000` spielt jeden Zug in C zu Ende und zählt den Punktabstand (zwei Runden in zwei Minuten).
 
 **Eröffnung** (`eroeffnung.py 100000`, `messung/eroeffnung.txt`): Die zweite Startkarte gehört immer in eine andere Spalte, egal was die erste war. Vorteil im Schnitt 0,57 ± 0,03 Punkte Abstand und 1,7 Prozentpunkte Rundensiege, bei -2 rund 1,1, ab 5 noch 0,3 bis 0,4. Danach spielen alle wie der Weltmeister.
+
+**Faustregeln für Menschen** (`faustregeln.py 150000`, `messung/faustregeln.txt`, Code `faustregel` in `spiel.c`): aus 77.000 Stellungen des Weltmeisters abgeleitet, Grenzen gegen ihn abgestimmt, auf neuen Runden gemessen. Gegen zwei Weltmeister -3,03 ± 0,07 Punkte und 24,9 % der Runden, der alte Regelbot -12,4. Am meisten bringt es, mit einer verdeckten Karte zu warten.

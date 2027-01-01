@@ -18,6 +18,7 @@ SOURCE = Path(__file__).parent / "spiel.c"
 WIDE = ["-mprefer-vector-width=512"] if platform.machine() in ("x86_64", "AMD64") else []
 CARDS = np.repeat(np.arange(-2, 13), [5, 10, 15] + [10] * 12).astype(np.int8)
 REGELBOT = -1           # steht in `seats` statt der Nummer eines Netzes
+FAUSTREGEL = -2         # spielt nach den Regeln aus faustregeln.py
 KERNE = os.cpu_count()
 _library = None
 
@@ -65,7 +66,7 @@ def spiele(groups, seats, rounds):
     g = len(decks)
     if seats.shape != (g, 3) or decks.shape != (g, 150) or start.shape != (g, 3, 2):
         raise ValueError("Falsche Form.")
-    if seats.min() < REGELBOT or seats.max() >= len(genomes) or start.min() < 0 or start.max() > 11:
+    if seats.min() < FAUSTREGEL or seats.max() >= len(genomes) or start.min() < 0 or start.max() > 11:
         raise ValueError("Unbekannter Bot oder Platz.")
     score, raw, turns = (np.zeros((g, 3), dtype=np.int32) for _ in range(3))
     finisher = np.zeros(g, dtype=np.int32)

@@ -438,8 +438,93 @@ static void austeilen(Tisch *t, const int8_t *deck, const int8_t *offen_start) {
     t->ablage = deck[36]; t->pos = 37; t->beender = -1;
 }
 
+// --- Faustregeln für Menschen (faustregeln.py) ----------------------------------------------------
+
+static int ohne_regel = 0;              // Bit gesetzt: diese Regel weglassen, zum Messen ihres Werts
+void regel_weglassen(int bits) { ohne_regel = bits; }
+// Endsumme zum Beenden, Vorsprung zum Beenden, Ersparnis beim Ersetzen mit hoher und mit niedriger Karte, Ablage bis, gezogen bis,
+// Ersetzen ab so wenig Verdeckten, Ersparnis beim Warten, größte Karte zum Beenden, Paar am Ende bis
+static int grenze[10] = {4, 11, 4, 4, 1, 2, 6, 3, 4, 4};
+void grenze_setzen(int i, int wert) { grenze[i] = wert; }
+#define REGEL(n) (!(ohne_regel >> (n) & 1))
+
+// Spielt nur nach Regeln, die sich ein Mensch merken kann. Züge wie bei waehle.
+static int faustregel(const Tisch *t, int k, int spielen) {
+    const int p = t->dran, letzte = t->beender >= 0, zu = verdeckt(t, p), HID = 99, FORT = 98;
+    int b[12], hoch = -1;
+    for (int i = 0; i < 12; i++) b[i] = t->s[p][i] == 1 ? t->w[p][i] : t->s[p][i] == 0 ? HID : FORT;
+#define ANDERE(i) const int u = b[((i) + 4) % 12], v = b[((i) + 8) % 12]
+    // Höchste offene Karte, ein Paar mit verdeckter dritter Karte bleibt verschont, solange noch viel verdeckt ist.
+    for (int i = 0; i < 12; i++) if (b[i] < FORT) {
+        ANDERE(i);
+        const int paar = (u == b[i] && v == HID) || (v == b[i] && u == HID);
+        if (REGEL(0) && paar && zu >= 3 && !letzte) continue;
+        if (hoch < 0 || b[i] > b[hoch]) hoch = i;
+    }
+    const int gewinn = hoch < 0 ? -99 : b[hoch] - k;
+    int rivale = 1 << 20;
+    for (int q = 0; q < 3; q++) if (q != p) { int a = offen(t, q) + 5 * verdeckt(t, q); if (a < rivale) rivale = a; }
+    const int eigen = offen(t, p);
+
+    // Dreier vollenden, außer mit Karten bis 0
+    int dreier_platz = -1;
+    for (int i = 0; i < 12; i++) { ANDERE(i); if (b[i] != FORT && u == k && v == k && b[i] != k) dreier_platz = i; }
+    if (dreier_platz >= 0 && (k >= 1 || !REGEL(1))) {
+        const int endet = zu == 1 && b[dreier_platz] == HID && !letzte, danach = eigen - 2 * k;
+        if (!endet || danach <= grenze[0] || rivale - danach >= grenze[1]) return dreier_platz;
+    }
+    if (letzte) {                                                       // letzter Zug: größte Ersparnis, Verdecktes zählt 5
+        int platz = -1, best = 0;
+        for (int i = 0; i < 12; i++) if (b[i] != FORT && (b[i] == HID ? 5 : b[i]) - k > best) { best = (b[i] == HID ? 5 : b[i]) - k; platz = i; }
+        if (!spielen) return platz >= 0 && k <= 4 && best >= 4 ? platz : 12;
+        if (platz >= 0) return platz;
+        for (int i = 0; i < 12; i++) if (b[i] == HID) return 12 + i;
+        return hoch >= 0 ? hoch : 0;
+    }
+    if (zu == 1 && REGEL(2)) {                                          // eine verdeckte Karte: nur gut beenden
+        int h = 0;
+        while (b[h] != HID) h++;
+        if (k <= grenze[8] && (eigen + k <= grenze[0] || rivale - (eigen + k) >= grenze[1]) && eigen + k < rivale) return h;
+        if (!spielen) return k <= grenze[5] && gewinn >= grenze[7] ? hoch : 12;
+        if (hoch >= 0 && gewinn > 0) return hoch;
+        if (hoch < 0 || rivale - (eigen + 5) >= grenze[1]) return 12 + h;
+        return hoch;                                                    // lieber ein paar Punkte mehr als jetzt beenden
+    }
+    // Paar sammeln: gleiche Karte offen, zwei Plätze verdeckt
+    if (REGEL(3) && (zu >= 5 || (zu >= 2 && k >= 1 && k <= grenze[9]))) for (int i = 0; i < 12; i++) {
+        ANDERE(i);
+        if (b[i] == HID && ((u == k && v == HID) || (v == k && u == HID))) return i;
+    }
+    // Niedrige Karten: 0 und weniger immer, 1 von der Ablage, 2 nur gezogen
+    if (k <= (spielen ? grenze[5] : grenze[4])) {
+        if (zu <= grenze[6] && gewinn >= grenze[3]) return hoch;
+        int best = -1, platz = -1;
+        for (int i = 0; i < 12; i++) if (b[i] == HID) {
+            ANDERE(i);
+            const int offene = (u < FORT) + (v < FORT), niedrig = (u >= FORT || u <= 2) && (v >= FORT || v <= 2);
+            int note = offene == 0 ? 50 : offene == 1 && niedrig && k <= 0 ? 60 : niedrig ? 30 : 10;
+            if (!REGEL(4)) note = 1;
+            if (note > best) { best = note; platz = i; }
+        }
+        if (platz >= 0 && REGEL(5)) return platz;
+        if (gewinn > 0) return hoch;
+        if (platz >= 0) return platz;
+    }
+    if (!spielen) return 12;
+    if (zu <= grenze[6] && gewinn >= grenze[2]) return hoch;
+    int best = -1, platz = -1;                                          // aufdecken: leere Spalte, dann unter hoher Karte
+    for (int i = 0; i < 12; i++) if (b[i] == HID) {
+        ANDERE(i);
+        const int offene = (u < FORT) + (v < FORT);
+        int note = offene == 0 ? 60 : offene == 1 ? 40 + (u < FORT ? u : v) : u == v ? 5 : 10;
+        if (!REGEL(6)) note = 1;
+        if (note > best) { best = note; platz = i; }
+    }
+    return platz >= 0 ? 12 + platz : hoch;
+}
+
 // genome (b, GENOM) und ihre art (b), was es bei einer Art nicht gibt, ist 0,
-// seats (g, 3) mit -1 für den Regelbot, decks (g, 150), offen_start (g, 3, 2)
+// seats (g, 3) mit -1 für den Regelbot und -2 für die Faustregeln, decks (g, 150), offen_start (g, 3, 2)
 // Ergebnis: score, raw, turns (g, 3) und finisher (g). Rückgabe 0 oder -1 ohne Speicher.
 int spielen(int b, const float *genome, const int32_t *art, int g, const int32_t *seats, const int8_t *decks, const int8_t *offen_start,
             int32_t *score, int32_t *raw, int32_t *turns, int32_t *finisher) {
@@ -454,8 +539,8 @@ int spielen(int b, const float *genome, const int32_t *art, int g, const int32_t
         for (;;) {
             const int sitz = seats[3 * n + t.dran];
             const Netz *z = sitz < 0 ? NULL : &netze[sitz];
-            int zug = waehle(&t, z, t.ablage, 0), karte = t.ablage;
-            if (zug == 12) { karte = ziehen(&t, deck); zug = waehle(&t, z, karte, 1); }
+            int karte = t.ablage, zug = sitz == -2 ? faustregel(&t, karte, 0) : waehle(&t, z, karte, 0);
+            if (zug == 12) { karte = ziehen(&t, deck); zug = sitz == -2 ? faustregel(&t, karte, 1) : waehle(&t, z, karte, 1); }
             if (ausfuehren(&t, zug, karte)) break;
         }
         int roh[3], mit[3];
