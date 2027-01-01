@@ -645,3 +645,198 @@ int gegenprobe(const float *genome, int art, int g, const int8_t *decks, const i
     free(z); free(d);
     return 0;
 }
+
+// --- Brücke zu PyTorch -------------------------------------------------------------------------
+
+// Die 4 x 58 Eingaben aus netz.py für das Board nach einem Zug, einfach gerechnet zum Lernen und Prüfen.
+// spielen = 0: zug 0-11 Ablage nehmen, 12 ziehen. spielen = 1: 0-11 legen, 12-23 aufdecken, dort liegt der Wert k - 2.
+static void eingaben(const Tisch *t, int karte, int spielen, int zug, int k, float x[4][58]) {
+    const int p = t->dran, q1 = (p + 1) % 3, q2 = (p + 2) % 3, letzte = t->beender >= 0;
+    const int zieht = !spielen && zug == 12, deckt_auf = spielen && zug >= 12, s = zieht ? -1 : zug % 12;
+    int art[12], rest = 0, zu = 0, eigene = 0, ab = -1, frei[4], menge_c[4][3];
+    for (int i = 0; i < ZU; i++) rest += t->unbekannt[i];
+    for (int i = 0; i < 12; i++) art[i] = t->s[p][i] == 1 ? t->w[p][i] + 2 : t->s[p][i] == 0 ? ZU : WEG;
+    if (s >= 0) {
+        const int alt = art[s];
+        ab = deckt_auf ? karte + 2 : alt;                               // ZU: unbekannt
+        art[s] = deckt_auf ? k : karte + 2;
+        const int c = s & 3;
+        if (art[c] == art[c + 4] && art[c] == art[c + 8] && art[c] < ZU) { ab = art[c]; art[c] = art[c + 4] = art[c + 8] = WEG; }
+    }
+    for (int i = 0; i < 12; i++) { zu += art[i] == ZU; if (art[i] < ZU) eigene += art[i] - 2; }
+    const int v1 = verdeckt(t, q1), v2 = verdeckt(t, q2), o1 = offen(t, q1), o2 = offen(t, q2), schnell = v1 < v2 ? v1 : v2;
+    const int rivale = o1 + 5 * v1 < o2 + 5 * v2 ? o1 + 5 * v1 : o2 + 5 * v2, endet = s >= 0 && zu == 0 && !letzte;
+    int dreier_nach = 0;
+    if (ab >= 0 && ab < ZU && q1 != t->beender) for (int c = 0; c < 4; c++) {
+        int n = 0;
+        for (int i = c; i < 12; i += 4) n += t->s[q1][i] == 1 && t->w[q1][i] + 2 == ab;
+        dreier_nach |= n == 2;
+    }
+    for (int c = 0; c < 4; c++) {
+        int *m = menge_c[c];
+        m[0] = art[c]; m[1] = art[c + 4]; m[2] = art[c + 8];
+        frei[c] = m[0] != WEG;
+        for (int i = 0; i < 3; i++) frei[c] &= m[i] > 2;
+    }
+    memset(x, 0, sizeof(float) * 4 * 58);
+    for (int c = 0; c < 4; c++) {
+        float *e = x[c];
+        int offene[3], n = 0, summe = 0;
+        for (int a = ZU - 1; a >= 0; a--) for (int i = 0; i < 3; i++) if (menge_c[c][i] == a) offene[n++] = a;   // höchste zuerst
+        for (int i = 0; i < 3; i++) e[menge_c[c][i]] += 1 / 3.0f;
+        for (int i = 0; i < n; i++) summe += offene[i] - 2;
+        e[18] = summe / 36.0f;
+        for (int i = 0; i + 1 < n; i++) if (offene[i] == offene[i + 1]) { e[19] = 1; e[20] = (offene[i] - 2) / 12.0f; }
+        e[21] = zieht; e[22] = letzte;
+        e[23] = zu > schnell ? (zu - schnell) / 12.0f : 0;
+        if (endet) { e[24] = 1; e[25] = (rivale - eigene) / 36.0f; }
+        for (int i = 0; i < ZU; i++) e[29 + i] = 10 * ((float)t->unbekannt[i] / rest - (i == 0 ? 5 : i == 2 ? 15 : 10) / 150.0f);
+        for (int i = 0; i < n; i++) {
+            for (int y = 0; y < 12; y++) {
+                e[26 + i] += t->s[q2][y] == 1 && t->w[q2][y] + 2 == offene[i];
+                e[47 + i] += t->s[q1][y] == 1 && t->w[q1][y] + 2 == offene[i];
+            }
+            e[44 + i] = t->unbekannt[offene[i]] / 5.0f;
+        }
+        for (int d = 0; d < 4; d++) if (d != c) e[50] += frei[d] / 3.0f;
+        e[51] = v1 / 12.0f; e[52] = o1 / 36.0f; e[53] = v2 / 12.0f; e[54] = o2 / 36.0f;
+        e[55] = dreier_nach; e[56] = ab >= 0 && ab < ZU ? (ab - 2) / 12.0f : 0; e[57] = ab == ZU;
+    }
+}
+
+// Spielt g Runden und schreibt ausgewählte Züge der Sitze mit lernt[g, 3] = 1 mit.
+// Mit Wahrscheinlichkeit `neugier` kommt statt des besten einer der besten drei Züge.
+// jede: etwa jeder wievielte Zug. x (platz, 232): Eingaben, y (platz): Punktabstand am Ende samt Strafe bei Stillstand,
+// runde (platz). Rückgabe: Zahl der Zeilen.
+int mitschreiben(int b, const float *genome, const int32_t *art, int g, const int32_t *seats, const int32_t *lernt,
+                 const int8_t *decks, const int8_t *offen_start, float neugier, int jede, uint64_t startwert, int platz,
+                 float *x, float *y, int32_t *runde) {
+    tabellen();
+    Netz *netze = aligned_alloc(64, (sizeof(Netz) + 63) / 64 * 64 * (size_t)b);
+    if (!netze) return -1;
+    for (int i = 0; i < b; i++) netz_bauen(&netze[i], genome + (size_t)i * GENOM, art[i]);
+    uint64_t z0 = startwert * 2 + 1;
+    for (int i = 0; i < 20; i++) zufall(&z0);
+    int zeile = 0;
+    for (int n = 0; n < g; n++) {
+        const int8_t *deck = decks + (size_t)n * 150;
+        Tisch t;
+        austeilen(&t, deck, offen_start + 6 * (size_t)n);
+        const int anfang = zeile;
+        int wer[400], spielen = 0, karte = t.ablage;
+        for (;;) {
+            const int p = t.dran, sitz = seats[3 * n + p];
+            int zug;
+            if (sitz < 0 || !netze[sitz].art) zug = waehle(&t, sitz < 0 ? NULL : &netze[sitz], karte, spielen);
+            else {
+                float s[24];
+                zug = waehle_voll(&t, &netze[sitz], karte, spielen, s);
+                if (lernt[3 * n + p] && (zufall(&z0) >> 40) / 16777216.0f < neugier)
+                    for (int w = (zufall(&z0) >> 20) % 3; w > 0; w--) {  // nächstbesten, der nicht gleichwertig ist
+                        int naechster = -1;
+                        for (int i = 0; i < 24; i++) if (s[i] > -1e29f && s[i] < s[zug] && (naechster < 0 || s[i] > s[naechster])) naechster = i;
+                        if (naechster >= 0) zug = naechster;
+                    }
+            }
+            if (lernt[3 * n + p] && zeile < platz && zeile - anfang < 400 && (zufall(&z0) >> 20) % jede == 0) {
+                const int k = spielen && zug >= 12 ? t.w[p][zug - 12] + 2 : 0;
+                eingaben(&t, karte, spielen, zug, k, (float (*)[58])(x + 232 * (size_t)zeile));
+                runde[zeile] = n;
+                wer[zeile++ - anfang] = p;
+            }
+            if (!spielen && zug == 12) { karte = ziehen(&t, deck); spielen = 1; continue; }
+            if (ausfuehren(&t, zug, karte)) break;
+            spielen = 0; karte = t.ablage;
+        }
+        int raw[3], score[3];
+        abrechnen(&t, raw, score);
+        for (int i = anfang; i < zeile; i++) {
+            const int p = wer[i - anfang];
+            y[i] = (score[(p + 1) % 3] + score[(p + 2) % 3]) / 2.0f - score[p] - (t.beender < 0 ? 20 : 0);
+        }
+    }
+    free(netze);
+    return zeile;
+}
+
+// Zugvergleiche: eine Stellung mit allen verschiedenen Zügen und ihrem mittleren Punktabstand.
+typedef struct { Tisch t; int32_t karte, spielen, anzahl, zug[24]; float wert[24], score[24]; } Vergleich;
+int vergleich_groesse(void) { return sizeof(Vergleich); }
+
+// Ein Netz spielt g Runden gegen zwei Kopien. Stellungen mit höchstens `ab` verdeckten Karten werden im Schnitt jedes
+// `jede`-te Mal, die übrigen jedes `frueh`-te Mal untersucht: jeder Zug n-mal zu Ende gespielt, mit gleichen Karten,
+// danach spielt das Netz `danach` weiter. Rückgabe: Zahl der Vergleiche in v (platz).
+int vergleiche(const float *genom, int art, const float *danach, int art2, int g, const int8_t *decks, const int8_t *offen_start,
+               int ab, int jede, int frueh, int n, float neugier, uint64_t startwert, int platz, Vergleich *v) {
+    tabellen();
+    Netz *z = aligned_alloc(64, (sizeof(Netz) + 63) / 64 * 64 * 2);
+    float *d = malloc(sizeof(float) * 24 * n);
+    if (!z || !d) { free(z); free(d); return -1; }
+    netz_bauen(&z[0], genom, art);
+    netz_bauen(&z[1], danach, art2);
+    uint64_t x = startwert * 2 + 1;
+    for (int i = 0; i < 20; i++) zufall(&x);
+    int zeile = 0;
+    for (int r = 0; r < g && zeile < platz; r++) {
+        const int8_t *deck = decks + (size_t)r * 150;
+        Tisch t;
+        austeilen(&t, deck, offen_start + 6 * (size_t)r);
+        int spielen = 0, karte = t.ablage;
+        for (;;) {
+            float s[24];
+            int zug = waehle_voll(&t, &z[0], karte, spielen, s);
+            const int teil = verdeckt(&t, t.dran) <= ab ? jede : frueh;
+            if ((zufall(&x) >> 20) % teil == 0 && zeile < platz) {
+                Vergleich *o = &v[zeile];
+                memset(o, 0, sizeof *o);
+                o->t = t; o->karte = karte; o->spielen = spielen;
+                for (int i = 0; i < 24; i++) {
+                    int neu = s[i] > -1e29f;
+                    for (int a = 0; a < o->anzahl; a++) neu &= s[o->zug[a]] != s[i];
+                    if (neu) { o->score[o->anzahl] = s[i]; o->zug[o->anzahl++] = i; }
+                }
+                if (o->anzahl > 1) {
+                    proben(&t, &z[1], karte, spielen, o->zug, o->anzahl, n, &x, d);
+                    for (int j = 0; j < n; j++) for (int a = 0; a < o->anzahl; a++) o->wert[a] += d[j * o->anzahl + a] / n;
+                    zeile++;
+                }
+            }
+            if ((zufall(&x) >> 40) / 16777216.0f < neugier) {
+                int naechster = -1;
+                for (int i = 0; i < 24; i++) if (s[i] > -1e29f && s[i] < s[zug] && (naechster < 0 || s[i] > s[naechster])) naechster = i;
+                if (naechster >= 0) zug = naechster;
+            }
+            if (!spielen && zug == 12) { karte = ziehen(&t, deck); spielen = 1; continue; }
+            if (ausfuehren(&t, zug, karte)) break;
+            spielen = 0; karte = t.ablage;
+        }
+    }
+    free(z); free(d);
+    return zeile;
+}
+
+// Vergleiche in Eingaben übersetzen. Je Zug eine Zeile, beim Aufdecken eine je möglicher Karte.
+// x (platz, 232), anteil (platz): Gewicht der Zeile im Netzscore ihres Zuges, zu (platz): laufende Nummer des Zuges,
+// wert (züge), stellung (züge). Rückgabe: Zahl der Zeilen, zuege (1): Zahl der Züge.
+int auspacken(const Vergleich *v, const int64_t *welche, int anzahl, int platz, float *x, float *anteil, int64_t *zu,
+              float *wert, int64_t *stellung, int32_t *zuege) {
+    int zeile = 0, m = 0;
+    for (int i = 0; i < anzahl; i++) {
+        const Vergleich *o = &v[welche[i]];
+        int rest = 0;
+        for (int k = 0; k < ZU; k++) rest += o->t.unbekannt[k];
+        for (int a = 0; a < o->anzahl; a++, m++) {
+            const int auf = o->spielen && o->zug[a] >= 12;
+            wert[m] = o->wert[a]; stellung[m] = i;
+            for (int k = 0; k < (auf ? ZU : 1); k++) {
+                if (auf && !o->t.unbekannt[k]) continue;
+                if (zeile >= platz) return -1;
+                eingaben(&o->t, o->karte, o->spielen, o->zug[a], k, (float (*)[58])(x + 232 * (size_t)zeile));
+                anteil[zeile] = auf ? (float)o->t.unbekannt[k] / rest : 1;
+                zu[zeile++] = m;
+            }
+        }
+    }
+    *zuege = m;
+    return zeile;
+}

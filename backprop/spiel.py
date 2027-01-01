@@ -6,6 +6,7 @@ import platform
 import shutil
 import subprocess
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import NamedTuple
 
@@ -17,6 +18,7 @@ SOURCE = Path(__file__).parent / "spiel.c"
 WIDE = ["-mprefer-vector-width=512"] if platform.machine() in ("x86_64", "AMD64") else []
 CARDS = np.repeat(np.arange(-2, 13), [5, 10, 15] + [10] * 12).astype(np.int8)
 REGELBOT = -1           # steht in `seats` statt der Nummer eines Netzes
+KERNE = os.cpu_count()
 _library = None
 
 
@@ -106,3 +108,84 @@ def gegenprobe(genome, rounds, ab, n1, n2, seed):
     if library().gegenprobe(p[0], ART[len(genome)], g, p[1], p[2], ab, n1, n2, ctypes.c_uint64(seed), p[3], p[4]):
         raise MemoryError("Zu wenig Speicher.")
     return score.astype(np.int64), int(count[0])
+
+
+# --- Brücke zu PyTorch -------------------------------------------------------------------------
+
+def _zeiger(*arrays):
+    return [a.ctypes.data_as(ctypes.c_void_p) for a in arrays]
+
+
+def _parallel(job, parts):
+    library()
+    with ThreadPoolExecutor(KERNE) as workers:
+        return list(workers.map(job, range(parts)))
+
+
+def mitschreiben(groups, seats, learns, rounds, neugier, jede, seed):
+    """Spielt Runden und gibt Züge der Sitze mit `learns` zurück: Eingaben (N, 4, 58), Punktabstand am Ende (N,),
+    Nummer der Runde (N,)."""
+    art = np.concatenate([np.full(len(g), ART[g.shape[1]], dtype=np.int32) for g in groups])
+    genomes = np.ascontiguousarray(np.concatenate([einheitlich(g) for g in groups]), dtype=np.float32)
+    seats, learns = (np.ascontiguousarray(a, dtype=np.int32) for a in (seats, learns))
+    cuts = np.linspace(0, len(seats), 4 * KERNE + 1).astype(int)
+
+    def part(i):
+        a, b = cuts[i], cuts[i + 1]
+        space = int(learns[a:b].sum()) * 50 // jede + 100
+        x, y, r = np.empty((space, 232), np.float32), np.empty(space, np.float32), np.empty(space, np.int32)
+        decks, start = np.ascontiguousarray(rounds.decks[a:b], np.int8), np.ascontiguousarray(rounds.open_slots[a:b], np.int8)
+        n = library().mitschreiben(len(genomes), *_zeiger(genomes, art), int(b - a), *_zeiger(seats[a:b], learns[a:b], decks, start),
+                                   ctypes.c_float(neugier), jede, ctypes.c_uint64(seed * 1000 + i), space, *_zeiger(x, y, r))
+        return x[:n], y[:n], r[:n] + a
+
+    x, y, r = (np.concatenate(p) for p in zip(*_parallel(part, 4 * KERNE)))
+    return x.reshape(-1, 4, 58), y, r
+
+
+def vergleiche(genome, danach, rounds, ab, jede, frueh, n, neugier, seed):
+    """Stellungen mit allen Zügen und deren mittlerem Punktabstand aus n Proben, als Array von Bytes (N, Größe)."""
+    size = library().vergleich_groesse()
+    g1, g2 = einheitlich(genome[None])[0], einheitlich(danach[None])[0]
+    cuts = np.linspace(0, len(rounds.decks), 4 * KERNE + 1).astype(int)
+
+    def part(i):
+        a, b = cuts[i], cuts[i + 1]
+        space = int(b - a) * 130 // jede + 100
+        out = np.zeros((space, size), np.uint8)
+        decks, start = np.ascontiguousarray(rounds.decks[a:b], np.int8), np.ascontiguousarray(rounds.open_slots[a:b], np.int8)
+        m = library().vergleiche(*_zeiger(g1), ART[len(genome)], *_zeiger(g2), ART[len(danach)], int(b - a), *_zeiger(decks, start),
+                                 ab, jede, frueh, n, ctypes.c_float(neugier), ctypes.c_uint64(seed * 1000 + i), space, *_zeiger(out))
+        return out[:m].copy()
+
+    return np.concatenate(_parallel(part, 4 * KERNE))
+
+
+def auspacken(v, which):
+    """Ausgewählte Vergleiche als Zeilen: Eingaben (Z, 4, 58), Anteil (Z,) und Zug (Z,) jeder Zeile,
+    dann je Zug (M,) der gemessene Wert und die Nummer der Stellung."""
+    which, space = np.ascontiguousarray(which, np.int64), len(which) * 75
+    x, part, move = np.empty((space, 232), np.float32), np.empty(space, np.float32), np.empty(space, np.int64)
+    value, position, count = np.empty(24 * len(which), np.float32), np.empty(24 * len(which), np.int64), np.zeros(1, np.int32)
+    n = library().auspacken(*_zeiger(v, which), len(which), space, *_zeiger(x, part, move, value, position, count))
+    if n < 0:
+        raise MemoryError("Zu viele Zeilen.")
+    m = int(count[0])
+    return x[:n].reshape(-1, 4, 58), part[:n], move[:n], value[:m], position[:m]
+
+
+def abstand(genome, rivals, n, seed):
+    """Punktabstand des Bots allein gegen zwei Gegner (Genome oder REGELBOT) in n Runden: Mittel und doppelter Standardfehler."""
+    nets = [genome[None], *[r[None] for r in rivals if not isinstance(r, int)]]
+    number = [REGELBOT if isinstance(r, int) else 1 + sum(not isinstance(q, int) for q in rivals[:k]) for k, r in enumerate(rivals)]
+    rounds, i = neue_runden(n, np.random.default_rng([seed, 47])), np.arange(n)
+    seats = np.zeros((n, 3), dtype=int)
+    for k in range(2):
+        seats[i, (i + 1 + k) % 3] = number[k]
+    cuts = np.linspace(0, n, KERNE + 1).astype(int)
+    parts = _parallel(lambda c: spiele(nets, seats[cuts[c]:cuts[c + 1]], Runden(rounds.decks[cuts[c]:cuts[c + 1]],
+                                                                             rounds.open_slots[cuts[c]:cuts[c + 1]])), KERNE)
+    score, finisher = (np.concatenate([p[k] for p in parts]) for k in ("score", "finisher"))
+    own = score[i, i % 3]
+    margin = (score.sum(axis=1) - own) / 2 - own - 20 * (finisher < 0)
+    return margin.mean(), 2 * margin.std() / n**.5
