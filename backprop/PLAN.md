@@ -22,3 +22,32 @@ Etwa 1,3 von 28 Entscheidungen pro Runde sind deutlich falsch und kosten im Schn
 **Gegenprobe im echten Spiel** (`gegenprobe.py`, 2.000 Runden): Ein Großmeister, der ab vier verdeckten Karten jeden Zug durch Proben prüft, holt auf denselben Runden 1,29 ± 0,35 Punkte mehr Abstand und hat in 37,5 statt 33,8 % der Runden die wenigsten Punkte. Mit weniger Proben als in der Messung ist er etwas ungenauer.
 
 **Grenze:** Das ist der Wert, wenn man jeden Zug tausendfach durchspielt. Ein Netz wird davon nur einen Teil lernen.
+
+## Schritte 2 bis 6 (1.1.2027)
+
+**Ergebnis: Der Weltmeister (`bots/tisch_bot_weltmeister.npz`) holt 1,23 ± 0,05 Punkte pro Runde mehr als zwei Großmeister.** Umgekehrt verliert der Großmeister 1,27. Er ist in der App.
+
+| Schritt | Programm | Zeit | Allein gegen 2 Großmeister |
+|---|---|---|---|
+| 2 Brücke | `spiel.c` (`eingaben`), `lernnetz.py`, `tests/test_bruecke.py` | | gleicher Netzscore bis 0,00001 |
+| 3 Zusehen, ab Zufall | `lernen.py --name zusehen` | 7 min | +0,19 ± 0,09 |
+| 4 Selbstspiel | `lernen.py --name selbst --start zusehen --selbst` | 40 min | +0,78 ± 0,09 |
+| 5 Zugvergleiche | `zugvergleich.py --name vergleich --start selbst`, dann `vergleich2` mit Lernrate 0,0003 | 60 min | +1,12, dann +1,19 ± 0,06 |
+
+Genaue Aufrufe und Verläufe stehen in `messung/*.log`. `vergleich2` wurde nach zwei von vier Durchläufen beendet, weil die letzten vier Messungen zwischen +1,12 und +1,19 lagen. Schritt 5 lief, obwohl Schritt 4 nicht ganz stecken geblieben war.
+
+**Endmessung** (`vergleich.py 300000`, neue Runden, `messung/endmessung.txt`)
+
+| | Runden | Partien | Abstand |
+|---|---|---|---|
+| Weltmeister gegen 2 Großmeister | 37,2 % | 41,4 % | +1,23 ± 0,05 |
+| Großmeister gegen 2 Weltmeister | 29,4 % | 25,5 % | -1,27 ± 0,05 |
+| Weltmeister gegen 2 Regelbots | 55,9 % | 80,4 % | +11,05 ± 0,05 |
+| Großmeister gegen 2 Regelbots | 53,8 % | 78,4 % | +10,87 ± 0,06 |
+
+**Noch verschenkt:** 0,71 ± 0,23 Punkte pro Runde statt 2,27 (`messung/luft_weltmeister.txt`, 3.930 Stellungen), mit einer verdeckten Karte 0,28 statt 1,45.
+
+**Handyversion:** `handy/` ist eine Kopie von `neustart/handy/` mit der zweiten Netzstufe. `test_handy.py` vergleicht App und C.
+
+**PyTorch einrichten:** `python -m venv /opt/lernen && /opt/lernen/bin/pip install numpy torch`. Nur `lernen.py`, `zugvergleich.py` und `tests/test_bruecke.py` brauchen es.
+Achtung: Zwei Trainings gleichzeitig bremsen sich stark aus.

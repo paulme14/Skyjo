@@ -1,0 +1,4 @@
+tisch_bot_grossmeister gegen 2x regel: Runden 53.83 ±0.18 %, Partien 78.4 %, Punkte 13.85, Gegner 24.72, Abstand 10.869 ±0.055
+tisch_bot_weltmeister gegen 2x regel: Runden 55.93 ±0.18 %, Partien 80.4 %, Punkte 13.53, Gegner 24.58, Abstand 11.047 ±0.054
+tisch_bot_weltmeister gegen 2x tisch_bot_grossmeister: Runden 37.15 ±0.18 %, Partien 41.4 %, Punkte 13.05, Gegner 14.28, Abstand 1.226 ±0.050
+tisch_bot_grossmeister gegen 2x tisch_bot_weltmeister: Runden 29.40 ±0.17 %, Partien 25.5 %, Punkte 15.01, Gegner 13.73, Abstand -1.273 ±0.051

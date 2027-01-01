@@ -1,0 +1,15 @@
+3930 Stellungen, 25.7 Entscheidungen je Spieler und Runde, 270 s
+Alle                                25.7 je Runde, anderer Zug   2%, Gewinn  0.710 ± 0.227
+Ablage nehmen oder ziehen           13.8 je Runde, anderer Zug   1%, Gewinn  0.173 ± 0.126
+Gezogene Karte legen                11.9 je Runde, anderer Zug   4%, Gewinn  0.537 ± 0.189
+9 bis 12 eigene Karten verdeckt      3.8 je Runde, anderer Zug   1%, Gewinn -0.005 ± 0.034
+5 bis 8 eigene Karten verdeckt       8.6 je Runde, anderer Zug   1%, Gewinn  0.046 ± 0.051
+2 bis 4 eigene Karten verdeckt       7.8 je Runde, anderer Zug   4%, Gewinn  0.356 ± 0.166
+1 bis 1 eigene Karten verdeckt       4.3 je Runde, anderer Zug   4%, Gewinn  0.279 ± 0.134
+Letzte Runde                         1.2 je Runde, anderer Zug   2%, Gewinn  0.034 ± 0.052
+Bot beendet, besser nicht            0.0 je Runde, anderer Zug  60%, Gewinn  0.022 ± 0.028
+Bot beendet nicht, besser doch       0.1 je Runde, anderer Zug  55%, Gewinn  0.075 ± 0.070
+
+real	4m29.666s
+user	17m5.205s
+sys	0m0.044s
